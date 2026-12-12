@@ -1,0 +1,3341 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ЮПИТЕР / БПИТЕР: КЛЮЧИ-МОНСТРЫ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap');
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b1020;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Основной холст 2D-выживача, анимаций и катсцен */
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background-color: #131c31;
+      z-index: 1;
+    }
+
+    .pixel-img {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .glass-panel {
+      background: rgba(15, 22, 38, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 18px 46px rgba(4, 7, 15, 0.65);
+    }
+
+    .arcade-btn {
+      transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1),
+                  filter 0.14s ease,
+                  border-color 0.14s ease,
+                  background-color 0.14s ease,
+                  box-shadow 0.14s ease;
+      cursor: pointer;
+    }
+
+    .arcade-btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+    }
+
+    .arcade-btn:active {
+      transform: translateY(1px) scale(0.985);
+    }
+
+    @keyframes panelSmoothIn {
+      from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.99);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes floatBadge {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+
+    .smooth-panel-enter {
+      animation: panelSmoothIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .float-badge {
+      animation: floatBadge 2.4s ease-in-out infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.65);
+      border-radius: 999px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(251, 191, 36, 0.45);
+      border-radius: 999px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(251, 191, 36, 0.72);
+    }
+  </style>
+</head>
+<body>
+  <!-- Основной холст 2D-арены, персонажа, ключей-монстров, анимаций и катсцен -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Тост-уведомление (без alert/confirm) -->
+  <div id="toast-banner" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none hidden max-w-[92vw]">
+    <div id="toast-text" class="px-4 py-2.5 rounded-2xl bg-slate-950/95 border border-amber-400/60 text-amber-200 text-xs sm:text-sm font-bold shadow-2xl text-center"></div>
+  </div>
+
+  <!-- Верхний HUD во время боя и теста -->
+  <header id="hud-layer" class="fixed top-0 inset-x-0 z-20 pointer-events-none p-2.5 sm:p-4 hidden">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-start justify-between gap-2">
+      <!-- Левая карточка состояния героя, волн и квеста НПЦ -->
+      <div class="glass-panel rounded-2xl p-2.5 sm:p-3 pointer-events-auto max-w-lg w-full sm:w-auto">
+        <div class="flex items-center justify-between gap-3 mb-1.5">
+          <div class="flex items-center gap-2">
+            <div class="relative w-9 h-9 rounded-xl bg-slate-900 border border-amber-400/50 shrink-0 flex items-center justify-center overflow-hidden">
+              <svg viewBox="0 0 16 16" class="w-7 h-7 pixel-img" aria-hidden="true">
+                <rect x="5" y="2" width="6" height="2" fill="#c95626"/>
+                <rect x="5" y="4" width="6" height="6" fill="#e8b695"/>
+                <rect x="5" y="8" width="6" height="2" fill="#b3471c"/>
+                <rect x="3" y="10" width="10" height="5" fill="#2f3a4f"/>
+              </svg>
+              <img id="hud-hero-avatar" alt="Герой" class="pixel-img w-full h-full object-cover absolute inset-0" />
+            </div>
+            <div>
+              <div id="hud-hero-label" class="text-xs sm:text-sm font-black text-white leading-tight">КейсО</div>
+              <div id="hud-level-label" class="text-[11px] font-semibold text-amber-300 leading-tight">Уровень 1: Сектор 1 • Волна 1/25</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-[11px] text-slate-400">Монеты Ключей</div>
+            <div id="hud-coins" class="text-xs sm:text-sm font-black text-amber-300">0 🔑</div>
+          </div>
+        </div>
+
+        <!-- Полоса здоровья -->
+        <div class="w-full h-3 rounded-full bg-slate-900/95 overflow-hidden border border-slate-700/80 mb-1.5">
+          <div id="hud-hp-bar" class="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-150" style="width: 100%;"></div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-300 font-semibold gap-2">
+          <span id="hud-hp-text">HP: 10000 / 10000</span>
+          <span id="hud-wave-text">Волна 1 / 25 • Осталось: 0</span>
+        </div>
+
+        <!-- Активный квест НПЦ и прогресс -->
+        <div id="hud-quest-box" class="mt-2 pt-2 border-t border-slate-800/90 text-[11px] text-cyan-200 leading-snug">
+          <div id="hud-quest-title" class="font-extrabold text-amber-300">Квест НПЦ: Зачистка резонанса</div>
+          <div id="hud-quest-progress" class="mt-0.5 text-cyan-100">Прогресс: 0 / 14 ключей</div>
+          <div id="hud-minigun-status" class="mt-1 text-[10px] font-bold text-orange-300 hidden">⚡ СУПЕР-МИНИГАН АКТИВЕН</div>
+        </div>
+      </div>
+
+      <!-- Правая панель: быстрый тест волн/тоннеля, выбор уровня, режим наводки и мини-карта -->
+      <div class="glass-panel rounded-2xl p-2.5 sm:p-3 pointer-events-auto flex flex-col items-end gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+          <button id="btn-test-wave10" type="button" class="arcade-btn px-2.5 py-1.5 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400/60 text-orange-200 text-xs font-extrabold" title="Перейти на Волну 10 и призвать НПЦ на Супер-Миниган">
+            🛠️ Тест Волна 10
+          </button>
+          <button id="btn-test-tunnel" type="button" class="arcade-btn px-2.5 py-1.5 rounded-xl bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border border-fuchsia-400/60 text-fuchsia-200 text-xs font-extrabold" title="Перейти в Секретный Тоннель с боссом">
+            🕳️ Тест Тоннель
+          </button>
+          <button id="btn-hud-level-select" type="button" onclick="window.GameApp && window.GameApp.openLevelSelectorModal()" class="arcade-btn px-3 py-1.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/60 text-amber-200 text-xs font-extrabold">
+            🗺️ Выбор уровня
+          </button>
+          <button id="btn-toggle-aim-mode" type="button" class="arcade-btn px-3 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 text-xs font-extrabold">
+            🎯 Авто-наводка + Огонь [Q/F]
+          </button>
+          <button id="btn-hud-menu" type="button" class="arcade-btn px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-slate-100 text-xs font-bold">
+            ☰ В меню
+          </button>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <div id="hud-secret-hint" class="text-[11px] text-fuchsia-300 font-semibold text-right max-w-[220px] leading-tight">
+            Карта ×20 • Волна 10: НПЦ Супер-Миниган • Волна 25: Секретный Тоннель
+          </div>
+          <canvas id="hud-minimap" width="116" height="80" class="rounded-xl bg-slate-950/90 border border-amber-400/40 shrink-0"></canvas>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Панель выбора после 25 волны: NEXT или СЕКРЕТНЫЙ ТОННЕЛЬ с боссом -->
+  <div id="wave25-choice-overlay" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel smooth-panel-enter max-w-lg w-full rounded-3xl p-6 text-center border border-amber-400/55">
+      <div class="text-xs font-black uppercase tracking-wider text-amber-300">25 / 25 ВОЛН ЗАЧИЩЕНО</div>
+      <h2 id="wave25-choice-title" class="text-2xl font-black text-white mt-1">ВЫБОР ПОСЛЕ 25 ВОЛНЫ</h2>
+      <p id="wave25-choice-desc" class="text-sm text-slate-300 mt-2">
+        Продолжить путь через кнопку <span class="text-emerald-300 font-bold">NEXT</span> или спуститься в <span class="text-fuchsia-300 font-bold">СЕКРЕТНЫЙ ТОННЕЛЬ</span>, где ждёт гигантский босс-ключик с дропом персонажа <span class="text-amber-300 font-bold">Бобби Фишер (+100%)</span>!
+      </p>
+      <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="btn-wave25-next" type="button" class="arcade-btn flex-1 py-3 px-4 rounded-2xl bg-emerald-400 text-slate-950 font-black text-sm shadow-lg">
+          NEXT ➔
+        </button>
+        <button id="btn-wave25-secret-tunnel" type="button" class="arcade-btn flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-fuchsia-500 via-purple-500 to-amber-400 text-slate-950 font-black text-sm shadow-lg border border-fuchsia-200">
+          🕳️ СЕКРЕТНЫЙ ТОННЕЛЬ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно быстрого выбора уровня во время игры -->
+  <div id="level-select-modal" class="fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-5">
+    <div class="glass-panel smooth-panel-enter max-w-4xl w-full rounded-3xl p-4 sm:p-6 border border-amber-400/50 max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+        <div>
+          <div class="text-xs font-extrabold uppercase tracking-wider text-amber-300">25 волн на каждом уровне • Повтор доступен</div>
+          <h2 class="text-lg sm:text-xl font-black text-white">ВЫБОР УРОВНЯ (1–20 И СЕКРЕТ 21)</h2>
+        </div>
+        <button id="btn-close-level-modal" type="button" class="arcade-btn px-3.5 py-2 rounded-xl bg-slate-800 text-slate-200 border border-slate-600 text-xs font-bold">
+          Закрыть ✕
+        </button>
+      </div>
+      <div id="modal-level-grid" class="mt-4 custom-scroll overflow-y-auto grid grid-cols-3 sm:grid-cols-5 gap-2.5 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Кнопка пропуска катсцены -->
+  <button id="btn-skip-cutscene" type="button" class="arcade-btn fixed bottom-6 right-6 z-30 hidden px-5 py-2.5 rounded-2xl bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl border border-amber-200">
+    ПРОПУСТИТЬ ⏭
+  </button>
+
+  <!-- Экранное управление: плавный джойстик, взаимодействие [E] и кнопка ОГОНЬ -->
+  <div id="touch-controls" class="fixed bottom-4 inset-x-0 z-20 px-4 pointer-events-none hidden">
+    <div class="max-w-7xl mx-auto flex items-end justify-between gap-4">
+      <div id="joystick-zone" class="pointer-events-auto relative w-28 h-28 rounded-full bg-slate-900/75 border border-slate-600/60 flex items-center justify-center shadow-xl">
+        <div id="joystick-knob" class="w-11 h-11 rounded-full bg-amber-400/90 border-2 border-amber-100 shadow-lg transition-transform duration-75"></div>
+      </div>
+
+      <div class="pointer-events-auto flex items-center gap-3">
+        <button id="btn-interact-e" type="button" class="arcade-btn w-14 h-14 rounded-2xl bg-cyan-500/25 border border-cyan-300/60 text-cyan-200 font-black text-xs shadow-lg flex flex-col items-center justify-center">
+          <span>[E]</span>
+          <span class="text-[10px] opacity-80">НПЦ</span>
+        </button>
+        <button id="btn-fire-action" type="button" class="arcade-btn w-24 h-24 rounded-full bg-gradient-to-br from-rose-500 via-orange-500 to-amber-400 border-2 border-amber-200 text-slate-950 font-black text-sm shadow-2xl flex flex-col items-center justify-center">
+          <span class="text-xl leading-none">🔥</span>
+          <span class="mt-1 tracking-wide">ОГОНЬ</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ГЛАВНОЕ МЕНЮ поверх живой анимированной арены -->
+  <section id="main-menu-overlay" class="fixed inset-0 z-30 overflow-y-auto p-3 sm:p-6 flex items-center justify-center">
+    <div class="glass-panel smooth-panel-enter w-full max-w-6xl rounded-3xl p-4 sm:p-7 my-auto">
+      <!-- Шапка меню и быстрый вход в тест -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-800/90">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[11px] font-extrabold uppercase tracking-wider mb-2 float-badge">
+            <span>🪐 Юпитер / Бпитер</span>
+            <span>•</span>
+            <span>Карта ×20 • 25 Волн • Анимации 2D</span>
+          </div>
+          <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white">
+            ЮПИТЕР / БПИТЕР: <span class="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400">КЛЮЧИ-МОНСТРЫ</span>
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-3xl">
+            20 уровней и секретный Уровень 21 — в каждом по 25 волн ключей-монстров, НПЦ с квестами, Супер-Миниган на 10 волне и Секретный Тоннель с боссом после 25 волны.
+          </p>
+        </div>
+
+        <!-- Быстрый старт/тест + сводка героя и валюты -->
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+          <button id="btn-instant-test-play" type="button" onclick="window.GameApp && window.GameApp.instantPlay()" class="arcade-btn px-4 py-3 rounded-2xl bg-gradient-to-r from-emerald-400 via-amber-300 to-orange-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl border border-amber-100">
+            ▶ ИГРАТЬ / ТЕСТ СЕЙЧАС
+          </button>
+
+          <div class="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-amber-400/35 flex items-center gap-2.5">
+            <div class="relative w-10 h-10 rounded-xl bg-slate-950 border border-amber-400/50 flex items-center justify-center overflow-hidden shrink-0">
+              <svg viewBox="0 0 16 16" class="w-8 h-8 pixel-img" aria-hidden="true">
+                <rect x="5" y="2" width="6" height="2" fill="#c95626"/>
+                <rect x="5" y="4" width="6" height="6" fill="#e8b695"/>
+                <rect x="5" y="8" width="6" height="2" fill="#b3471c"/>
+                <rect x="3" y="10" width="10" height="5" fill="#2f3a4f"/>
+              </svg>
+              <img id="menu-active-avatar" alt="Активный герой" class="pixel-img w-full h-full object-cover absolute inset-0" />
+            </div>
+            <div>
+              <div id="menu-active-hero-name" class="text-xs font-black text-white">КейсО</div>
+              <div id="menu-active-skin-name" class="text-[11px] text-amber-300">Тяжёлый штурмовик</div>
+            </div>
+          </div>
+
+          <div class="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 text-right">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Монеты Ключей</div>
+            <div id="menu-coins-count" class="text-sm sm:text-base font-black text-amber-300">0 🔑</div>
+          </div>
+
+          <div class="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-700/80 text-right">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Секреты</div>
+            <div id="menu-secrets-count" class="text-sm sm:text-base font-black text-fuchsia-300">0 / 3</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4 ВКЛАДКИ ГЛАВНОГО МЕНЮ С ИКОНКАМИ (SVG + DATA-URL) -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
+        <button id="tab-btn-start" type="button" onclick="window.GameApp && window.GameApp.openPlaySelector()" class="arcade-btn text-left p-3 rounded-2xl bg-amber-400/15 border border-amber-400/60 flex items-center gap-3">
+          <span class="relative w-12 h-12 rounded-xl bg-slate-950 border border-amber-400/50 shrink-0 flex items-center justify-center overflow-hidden">
+            <svg viewBox="0 0 16 16" class="w-9 h-9 pixel-img" aria-hidden="true">
+              <rect x="7" y="1" width="2" height="3" fill="#fde047"/>
+              <rect x="6" y="4" width="4" height="6" fill="#e2e8f0"/>
+              <rect x="4" y="8" width="2" height="3" fill="#ef4444"/>
+              <rect x="10" y="8" width="2" height="3" fill="#ef4444"/>
+              <rect x="6" y="10" width="4" height="2" fill="#f97316"/>
+              <rect x="7" y="12" width="2" height="3" fill="#fde047"/>
+            </svg>
+            <img id="tab-icon-start" alt="" class="pixel-img w-full h-full object-cover absolute inset-0" />
+          </span>
+          <div>
+            <div class="text-sm font-black text-amber-300">НАЧАТЬ ИГРУ</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Выбор уровня и 25 волн</div>
+          </div>
+        </button>
+
+        <button id="tab-btn-skins" type="button" onclick="window.GameApp && window.GameApp.switchTab('skins')" class="arcade-btn text-left p-3 rounded-2xl bg-slate-900/80 border border-slate-700/80 flex items-center gap-3">
+          <span class="relative w-12 h-12 rounded-xl bg-slate-950 border border-cyan-400/50 shrink-0 flex items-center justify-center overflow-hidden">
+            <svg viewBox="0 0 16 16" class="w-9 h-9 pixel-img" aria-hidden="true">
+              <rect x="5" y="2" width="6" height="2" fill="#1e293b"/>
+              <rect x="5" y="4" width="6" height="6" fill="#e8b695"/>
+              <rect x="6" y="6" width="1" height="2" fill="#09090b"/>
+              <rect x="9" y="6" width="1" height="2" fill="#09090b"/>
+              <rect x="3" y="10" width="10" height="5" fill="#22d3ee"/>
+            </svg>
+            <img id="tab-icon-skins" alt="" class="pixel-img w-full h-full object-cover absolute inset-0" />
+          </span>
+          <div>
+            <div class="text-sm font-black text-cyan-300">СКИНЫ И ПЕРСОНАЖИ</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Герои, баффы и образы</div>
+          </div>
+        </button>
+
+        <button id="tab-btn-buffs" type="button" onclick="window.GameApp && window.GameApp.switchTab('buffs')" class="arcade-btn text-left p-3 rounded-2xl bg-slate-900/80 border border-slate-700/80 flex items-center gap-3">
+          <span class="relative w-12 h-12 rounded-xl bg-slate-950 border border-emerald-400/50 shrink-0 flex items-center justify-center overflow-hidden">
+            <svg viewBox="0 0 16 16" class="w-9 h-9 pixel-img" aria-hidden="true">
+              <rect x="4" y="2" width="8" height="6" fill="#34d399"/>
+              <rect x="5" y="8" width="6" height="4" fill="#10b981"/>
+              <rect x="7" y="12" width="2" height="2" fill="#fde047"/>
+            </svg>
+            <img id="tab-icon-buffs" alt="" class="pixel-img w-full h-full object-cover absolute inset-0" />
+          </span>
+          <div>
+            <div class="text-sm font-black text-emerald-300">БАФФЫ</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Усиления за Монеты Ключей</div>
+          </div>
+        </button>
+
+        <button id="tab-btn-secrets" type="button" onclick="window.GameApp && window.GameApp.switchTab('secrets')" class="arcade-btn text-left p-3 rounded-2xl bg-slate-900/80 border border-slate-700/80 flex items-center gap-3">
+          <span class="relative w-12 h-12 rounded-xl bg-slate-950 border border-fuchsia-400/50 shrink-0 flex items-center justify-center overflow-hidden">
+            <svg viewBox="0 0 16 16" class="w-9 h-9 pixel-img" aria-hidden="true">
+              <rect x="3" y="3" width="5" height="5" fill="#fbbf24"/>
+              <rect x="8" y="3" width="5" height="5" fill="#1e293b"/>
+              <rect x="3" y="8" width="5" height="5" fill="#1e293b"/>
+              <rect x="8" y="8" width="5" height="5" fill="#e879f9"/>
+            </svg>
+            <img id="tab-icon-secrets" alt="" class="pixel-img w-full h-full object-cover absolute inset-0" />
+          </span>
+          <div>
+            <div class="text-sm font-black text-fuchsia-300">СЕКРЕТНЫЕ КВЕСТЫ</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">Скрытые скины и Уровень 21</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Динамический контейнер активной вкладки -->
+      <div id="menu-tab-panel" class="mt-5 custom-scroll max-h-[54vh] overflow-y-auto pr-1"></div>
+    </div>
+  </section>
+
+  <!-- Модальное окно диалога и квестов НПЦ -->
+  <div id="npc-modal" class="fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel smooth-panel-enter max-w-lg w-full rounded-3xl p-5 border border-cyan-400/50">
+      <div class="flex items-start gap-3.5">
+        <img id="npc-modal-avatar" alt="НПЦ" class="pixel-img w-14 h-14 rounded-2xl bg-slate-900 border border-cyan-400/50 shrink-0" />
+        <div class="flex-1">
+          <div id="npc-modal-name" class="text-base font-black text-cyan-300">НПЦ</div>
+          <div id="npc-modal-role" class="text-[11px] text-slate-400 uppercase tracking-wider">Наблюдатель Юпитера</div>
+          <p id="npc-modal-speech" class="text-sm text-slate-100 mt-2 leading-relaxed"></p>
+          <div id="npc-modal-quest" class="mt-3 p-2.5 rounded-xl bg-slate-900/90 border border-amber-400/35 text-xs text-amber-200"></div>
+          <div id="npc-modal-status" class="mt-2 text-[11px] font-bold text-emerald-300"></div>
+        </div>
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="btn-close-npc" type="button" class="arcade-btn px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">
+          ПРИНЯТО [E / ESC]
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Финальный экран победы с видео-оверлеем 96vw x 88vh -->
+  <div id="victory-overlay" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md hidden items-center justify-center p-3">
+    <div class="glass-panel smooth-panel-enter rounded-3xl p-4 sm:p-6 flex flex-col justify-between border border-amber-400/50" style="width: 96vw; height: 88vh;">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+        <div>
+          <div class="text-xs font-extrabold uppercase tracking-wider text-amber-300">🏆 Эвакуация и интервью завершены</div>
+          <h2 id="victory-title" class="text-lg sm:text-2xl font-black text-white">ПОБЕДА НАД КЛЮЧАМИ-МОНСТРАМИ!</h2>
+        </div>
+        <div class="flex items-center gap-2">
+          <a href="https://vt.tiktok.com/ZSGMyGxCM/" target="_blank" rel="noopener noreferrer" class="arcade-btn px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-xs">
+            Открыть в TikTok ↗
+          </a>
+          <button id="btn-victory-to-menu" type="button" class="arcade-btn px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 font-black text-xs">
+            В главное меню
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 my-3 rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 relative flex items-center justify-center">
+        <iframe
+          id="victory-tiktok-frame"
+          src="https://vt.tiktok.com/ZSGMyGxCM/"
+          title="Победный ролик Юпитер Бпитер"
+          class="w-full h-full border-0"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen
+        ></iframe>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
+        <span id="victory-summary-text">Все 25 волн пройдены, ключи-монстры остановлены, экипаж спасён в океане.</span>
+        <span class="text-amber-300 font-bold">https://vt.tiktok.com/ZSGMyGxCM/</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Экран результата уровня -->
+  <div id="end-state-overlay" class="fixed inset-0 z-40 bg-slate-950/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel smooth-panel-enter max-w-md w-full rounded-3xl p-6 text-center border border-rose-500/40">
+      <div id="end-state-badge" class="text-xs font-black uppercase tracking-wider text-rose-400">СИГНАЛ ПОТЕРЯН</div>
+      <h2 id="end-state-title" class="text-2xl font-black text-white mt-1">ОТРЯД ОТБРОШЕН</h2>
+      <p id="end-state-desc" class="text-sm text-slate-300 mt-2"></p>
+      <div class="mt-5 flex flex-col sm:flex-row gap-2.5 justify-center">
+        <button id="btn-retry-level" type="button" class="arcade-btn px-4 py-2.5 rounded-2xl bg-amber-400 text-slate-950 font-black text-xs">
+          🔄 Повторить уровень
+        </button>
+        <button id="btn-end-to-menu" type="button" class="arcade-btn px-4 py-2.5 rounded-2xl bg-slate-800 text-white border border-slate-600 font-bold text-xs">
+          ☰ В главное меню
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var STORAGE_KEY = 'jupiter_bpiter_keys_save_v25_x20_anim';
+      var WAVES_PER_LEVEL = 25;
+      var WORLD_WIDTH = 16000;
+      var WORLD_HEIGHT = 11200;
+
+      // Тост-уведомление вместо alert/confirm
+      var toastTimer = null;
+      function showToast(msg) {
+        try {
+          var banner = document.getElementById('toast-banner');
+          var textEl = document.getElementById('toast-text');
+          if (!banner || !textEl) return;
+          textEl.textContent = msg;
+          banner.classList.remove('hidden');
+          clearTimeout(toastTimer);
+          toastTimer = setTimeout(function () {
+            banner.classList.add('hidden');
+          }, 3000);
+        } catch (_) {}
+      }
+
+      // Персонажи и скины с балансом баффов/дебаффов
+      var HEROES = [
+        {
+          id: 'caseoh',
+          name: 'КейсО',
+          role: 'Штурмовик с тяжёлым пулемётом • Все баффы/дебаффы +0%',
+          baseHp: 10000,
+          speedMod: 0,
+          damageMod: 0,
+          defenseMod: 0,
+          fireRateMod: 0,
+          lootMod: 0,
+          unlockedByDefault: true,
+          unlockHint: 'Доступен сразу: 10,000 HP, лицо и руки с пулемётом открыты, все баффы/дебаффы +0%.',
+          palette: {
+            skin: '#e8b695',
+            skinShade: '#c48d6c',
+            hair: '#c95626',
+            beard: '#b3471c',
+            suit: '#2f3a4f',
+            suitShade: '#1e2636',
+            suitAccent: '#f59e0b',
+            gun: '#475569'
+          },
+          skins: [
+            { id: 'heavy_suit', name: 'Тяжёлый штурмовик', unlockedByDefault: true, hint: 'Базовый образ с открытым лицом и пулемётом в руках.' },
+            { id: 'mussolini', name: 'Бенито Муссолини', unlockedByDefault: false, hint: 'Открывается автоматически после прохождения любого уровня/забега.' }
+          ]
+        },
+        {
+          id: 'ishowspeed',
+          name: 'АйШоуСпид',
+          role: 'Стример эфира • Скорость +10%, Защита -10%',
+          baseHp: 8500,
+          speedMod: 0.10,
+          damageMod: 0.05,
+          defenseMod: -0.10,
+          fireRateMod: 0.08,
+          lootMod: 0,
+          unlockedByDefault: true,
+          unlockHint: 'Скорость +10%, но защита снижена на -10%.',
+          palette: {
+            skin: '#8d5536',
+            skinShade: '#693b22',
+            hair: '#1e1b18',
+            beard: '#1e1b18',
+            suit: '#dc2626',
+            suitShade: '#991b1b',
+            suitAccent: '#fde047',
+            gun: '#334155'
+          },
+          skins: [
+            { id: 'red_stream', name: 'Красный Эфир', unlockedByDefault: true, hint: 'Яркий штурмовой образ стримера.' },
+            { id: 'fischer_1972', name: 'Бобби Фишер (1972)', unlockedByDefault: false, hint: 'Секрет на Уровне 1: найдите «СЕКРЕТ 1972» и нажмите [E].' }
+          ]
+        },
+        {
+          id: 'freddy_doom',
+          name: 'Мишка Фредди (Доктор Дум)',
+          role: 'Бронированный маскот • Защита +25%, Урон +15%, Скорость -15%',
+          baseHp: 11500,
+          speedMod: -0.15,
+          damageMod: 0.15,
+          defenseMod: 0.25,
+          fireRateMod: 0,
+          lootMod: 0,
+          unlockedByDefault: true,
+          unlockHint: 'Защита +25%, урон +15%, но скорость -15%.',
+          palette: {
+            skin: '#7c4a27',
+            skinShade: '#583218',
+            hair: '#583218',
+            beard: '#452611',
+            suit: '#1f2937',
+            suitShade: '#111827',
+            suitAccent: '#10b981',
+            gun: '#4b5563'
+          },
+          skins: [
+            { id: 'doom_cloak', name: 'Мантия Доктора Дума', unlockedByDefault: true, hint: 'Тяжёлый плащ и броня маскота.' },
+            { id: 'gold_reactor', name: 'Золотой Реактор', unlockedByDefault: false, hint: 'Открывается за прохождение Уровня 5.' }
+          ]
+        },
+        {
+          id: 'cyber_warden',
+          name: 'Кибер-Страж',
+          role: 'Охотник на аномалии • Урон +20%, Темп +10%, Защита -5%',
+          baseHp: 9500,
+          speedMod: 0.05,
+          damageMod: 0.20,
+          defenseMod: -0.05,
+          fireRateMod: 0.10,
+          lootMod: 0,
+          unlockedByDefault: false,
+          unlockHint: 'Открывается при прохождении Уровня 3 или при накоплении 60 Монет Ключей.',
+          palette: {
+            skin: '#d8a484',
+            skinShade: '#ad785b',
+            hair: '#2b3648',
+            beard: '#2b3648',
+            suit: '#0f172a',
+            suitShade: '#020617',
+            suitAccent: '#22d3ee',
+            gun: '#0284c7'
+          },
+          skins: [
+            { id: 'pulse_visor', name: 'Неоновый Дозор', unlockedByDefault: true, hint: 'Лёгкий штурмовой экзокостюм.' }
+          ]
+        },
+        {
+          id: 'bobby_fischer_100',
+          name: 'Бобби Фишер (+100%)',
+          role: 'Легенда Секретного Тоннеля • ВСЁ +100% (Урон, Скорость, Защита, Темп, HP, Монеты)',
+          baseHp: 20000,
+          speedMod: 1.0,
+          damageMod: 1.0,
+          defenseMod: 1.0,
+          fireRateMod: 1.0,
+          lootMod: 1.0,
+          unlockedByDefault: false,
+          unlockHint: 'Дропается с гигантского босса-ключика в Секретном Тоннеле после 25 волны!',
+          palette: {
+            skin: '#f2c39d',
+            skinShade: '#c9936a',
+            hair: '#eab308',
+            beard: '#b45309',
+            suit: '#312e81',
+            suitShade: '#1e1b4b',
+            suitAccent: '#fde047',
+            gun: '#f59e0b'
+          },
+          skins: [
+            { id: 'grandmaster_100', name: 'Гроссмейстер +100%', unlockedByDefault: true, hint: 'Божественный бафф +100% на все показатели.' }
+          ]
+        }
+      ];
+
+      // 4 карты, уникальные НПЦ и разнообразные типы квестов на каждый уровень
+      var MAPS = [
+        { id: 'crater', name: 'Кратеры Посадки', ground: '#2a2422', groundAlt: '#221d1b', line: 'rgba(245, 158, 11, 0.11)', accent: '#f59e0b' },
+        { id: 'dunes', name: 'Магнитные Дюны', ground: '#252132', groundAlt: '#1e1a29', line: 'rgba(192, 132, 252, 0.11)', accent: '#c084fc' },
+        { id: 'radar', name: 'Радарные Руины', ground: '#1b2936', groundAlt: '#15212c', line: 'rgba(56, 189, 248, 0.11)', accent: '#38bdf8' },
+        { id: 'core', name: 'Глубинный Разлом', ground: '#2d1f24', groundAlt: '#24181c', line: 'rgba(251, 113, 133, 0.11)', accent: '#fb7185' }
+      ];
+
+      var UNIQUE_NPCS = [
+        { name: 'Инженер Марк', role: 'Связист капсулы', coat: '#0e7490', accent: '#22d3ee', hair: '#334155', line: 'В секторе 25 волн ключей! Выполни мой квест и загляни за наградой [E].' },
+        { name: 'Навигатор Лия', role: 'Картограф орбиты', coat: '#7e22ce', accent: '#e879f9', hair: '#4c1d95', line: 'Ключи-боссы появляются на каждой 5-й волне. Собирай монеты и держи строй!' },
+        { name: 'Архивариус Тейн', role: 'Хранитель шифров', coat: '#b45309', accent: '#fbbf24', hair: '#78350f', line: 'Каждая связка ключей хранит фрагмент кода. Собери трофеи для моего отчёта!' },
+        { name: 'Капитан Рекс', role: 'Командир эвакуации', coat: '#be123c', accent: '#fb7185', hair: '#1e293b', line: 'Поговори со мной [E] и зачисть волны — так мы удержим точку высадки!' },
+        { name: 'Доктор Вера', role: 'Биофизик штормов', coat: '#047857', accent: '#34d399', hair: '#064e3b', line: 'Береги обшивку и следи за ритмом волн: за квесты выдаются монеты!' },
+        { name: 'Связист Борт-7', role: 'Оператор маяка', coat: '#1d4ed8', accent: '#60a5fa', hair: '#1e3a8a', line: 'Ретранслятор ловит эхо волн. Доведи квест до конца и отметься у меня [E]!' },
+        { name: 'Смотритель Орин', role: 'Страж шлюзов', coat: '#4338ca', accent: '#a5b4fc', hair: '#312e81', line: 'Ключи-монстры лезут из древних замков. Сбей нужное число и проверь журнал!' }
+      ];
+
+      function buildLevelQuest(levelNum, npcName) {
+        var mod = levelNum % 5;
+        if (levelNum === 21) {
+          return {
+            type: 'kills',
+            target: 28,
+            title: 'Квест Истока: Разрушить 28 Ключей-Истоков',
+            speech: 'Замкнутый ключ питает все 25 волн! Сбей 28 ключей-монстров, чтобы открыть ракету домой.'
+          };
+        }
+        if (mod === 1) {
+          var targetKills = 12 + levelNum * 2;
+          return {
+            type: 'kills',
+            target: targetKills,
+            title: 'Квест ' + npcName + ': Сбить ' + targetKills + ' Ключей-Монстров',
+            speech: 'Нам нужно расчистить периметр от ' + targetKills + ' ключей-монстров пока идут волны!'
+          };
+        }
+        if (mod === 2) {
+          var targetCoins = 35 + levelNum * 6;
+          return {
+            type: 'coins',
+            target: targetCoins,
+            title: 'Квест ' + npcName + ': Собрать ' + targetCoins + ' Монет Ключей',
+            speech: 'Собери ' + targetCoins + ' Монет Ключей с поверженных ключей — они запитают маяк!'
+          };
+        }
+        if (mod === 3) {
+          var targetBosses = levelNum >= 10 ? 3 : 2;
+          return {
+            type: 'bosses',
+            target: targetBosses,
+            title: 'Квест ' + npcName + ': Сбить ' + targetBosses + ' Ключей-Боссов',
+            speech: 'Ключи-Боссы выходят на 5, 10, 15, 20 и 25 волнах. Одолей ' + targetBosses + ' боссов по квесту!'
+          };
+        }
+        if (mod === 4) {
+          var checkWave = Math.min(20, 3 + (levelNum % 7) * 2);
+          return {
+            type: 'wave_npc',
+            targetWave: checkWave,
+            target: 1,
+            title: 'Квест ' + npcName + ': Дойти до Волны ' + checkWave + ' и поговорить [E]',
+            speech: 'Дойди до Волны ' + checkWave + '/25 и подойди ко мне [E], чтобы сверить координаты!'
+          };
+        }
+        var comboKills = 10 + levelNum * 2;
+        return {
+          type: 'combo_elite',
+          target: comboKills,
+          title: 'Квест ' + npcName + ': Сбить ' + comboKills + ' ключей и отметиться у НПЦ [E]',
+          speech: 'Сбей ' + comboKills + ' ключей-монстров и обязательно поговори со мной [E] для отчёта!'
+        };
+      }
+
+      var LEVELS = [];
+      for (var i = 1; i <= 21; i++) {
+        var mapObj = MAPS[(i - 1) % MAPS.length];
+        var npcObj = UNIQUE_NPCS[(i - 1) % UNIQUE_NPCS.length];
+        var isSecret21 = (i === 21);
+        var questObj = buildLevelQuest(i, npcObj.name);
+        LEVELS.push({
+          id: i,
+          title: isSecret21 ? 'СЕКРЕТНЫЙ УРОВЕНЬ 21: ИСТОК КЛЮЧЕЙ' : ('Уровень ' + i + ': Сектор ' + i),
+          mapName: isSecret21 ? 'Ядро Истока Ключей' : (mapObj.name + ' #' + i),
+          mapColors: mapObj,
+          totalWaves: WAVES_PER_LEVEL,
+          npc: {
+            name: isSecret21 ? 'Хранитель Истока' : npcObj.name,
+            role: isSecret21 ? 'Голос Сигнала' : npcObj.role,
+            coat: isSecret21 ? '#9333ea' : npcObj.coat,
+            accent: isSecret21 ? '#f0abfc' : npcObj.accent,
+            hair: isSecret21 ? '#3b0764' : npcObj.hair,
+            speech: questObj.speech,
+            quest: questObj.title
+          },
+          quest: questObj,
+          coinReward: isSecret21 ? 150 : (25 + i * 8)
+        });
+      }
+
+      var BUFF_DEFS = [
+        { id: 'dmg_boost', name: 'Калибр Ярости', desc: '+12% к урону пулемёта за уровень прокачки.', maxLv: 5, baseCost: 20, icon: 'sword' },
+        { id: 'hp_boost', name: 'Титан-Обшивка', desc: '+1500 макс. HP за уровень прокачки.', maxLv: 5, baseCost: 20, icon: 'shield' },
+        { id: 'spd_boost', name: 'Турбо-Привод', desc: '+8% к скорости передвижения за уровень.', maxLv: 5, baseCost: 15, icon: 'boots' },
+        { id: 'rate_boost', name: 'Лента Огня', desc: '+10% к скорострельности за уровень.', maxLv: 5, baseCost: 25, icon: 'flame' }
+      ];
+
+      var saveData = {
+        coins: 30,
+        selectedHeroId: 'caseoh',
+        selectedSkinByHero: {
+          caseoh: 'heavy_suit',
+          ishowspeed: 'red_stream',
+          freddy_doom: 'doom_cloak',
+          cyber_warden: 'pulse_visor',
+          bobby_fischer_100: 'grandmaster_100'
+        },
+        unlockedHeroes: {
+          caseoh: true,
+          ishowspeed: true,
+          freddy_doom: true,
+          cyber_warden: false,
+          bobby_fischer_100: false
+        },
+        unlockedSkins: {
+          heavy_suit: true,
+          mussolini: false,
+          red_stream: true,
+          fischer_1972: false,
+          doom_cloak: true,
+          gold_reactor: false,
+          pulse_visor: true,
+          grandmaster_100: true
+        },
+        buffLevels: {
+          dmg_boost: 0,
+          hp_boost: 0,
+          spd_boost: 0,
+          rate_boost: 0
+        },
+        clearedLevels: [],
+        secret21Unlocked: false,
+        completedAnyRun: false
+      };
+
+      function loadSave() {
+        try {
+          var raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          var parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') return;
+          if (typeof parsed.coins === 'number') saveData.coins = parsed.coins;
+          if (typeof parsed.selectedHeroId === 'string') saveData.selectedHeroId = parsed.selectedHeroId;
+          if (parsed.selectedSkinByHero) Object.assign(saveData.selectedSkinByHero, parsed.selectedSkinByHero);
+          if (parsed.unlockedHeroes) Object.assign(saveData.unlockedHeroes, parsed.unlockedHeroes);
+          if (parsed.unlockedSkins) Object.assign(saveData.unlockedSkins, parsed.unlockedSkins);
+          if (parsed.buffLevels) Object.assign(saveData.buffLevels, parsed.buffLevels);
+          if (Array.isArray(parsed.clearedLevels)) saveData.clearedLevels = parsed.clearedLevels;
+          if (parsed.secret21Unlocked) saveData.secret21Unlocked = true;
+          if (parsed.completedAnyRun) saveData.completedAnyRun = true;
+        } catch (_) {}
+      }
+
+      function writeSave() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData));
+        } catch (_) {}
+      }
+
+      function getHeroById(id) {
+        for (var i = 0; i < HEROES.length; i++) {
+          if (HEROES[i].id === id) return HEROES[i];
+        }
+        return HEROES[0];
+      }
+
+      function getActiveHero() {
+        return getHeroById(saveData.selectedHeroId);
+      }
+
+      function getActiveSkinId(heroId) {
+        var hero = getHeroById(heroId);
+        var chosen = saveData.selectedSkinByHero[hero.id];
+        if (chosen && saveData.unlockedSkins[chosen]) return chosen;
+        return hero.skins[0].id;
+      }
+
+      function getComputedStats() {
+        var hero = getActiveHero();
+        var bDmg = (saveData.buffLevels.dmg_boost || 0) * 0.12;
+        var bHp = (saveData.buffLevels.hp_boost || 0) * 1500;
+        var bSpd = (saveData.buffLevels.spd_boost || 0) * 0.08;
+        var bRate = (saveData.buffLevels.rate_boost || 0) * 0.10;
+
+        var isUltra100 = hero.id === 'bobby_fischer_100';
+        var baseHpVal = isUltra100 ? 20000 : Math.round((hero.baseHp + bHp) * (1 + Math.max(0, hero.defenseMod) * 0.35));
+        var speedVal = Math.max(120, Math.round(265 * (1 + hero.speedMod + bSpd)));
+        var damageVal = Math.max(25, Math.round(78 * (1 + hero.damageMod + bDmg)));
+        var fireIntervalVal = Math.max(0.05, 0.155 / (1 + hero.fireRateMod + bRate));
+        var incomingDamageMult = isUltra100 ? 0.5 : Math.max(0.35, 1 - hero.defenseMod);
+        var coinMult = 1 + (hero.lootMod || 0);
+
+        return {
+          maxHp: baseHpVal,
+          speed: speedVal,
+          damage: damageVal,
+          fireInterval: fireIntervalVal,
+          incomingDamageMult: incomingDamageMult,
+          coinMult: coinMult,
+          isUltra100: isUltra100
+        };
+      }
+
+      // Генерация пиксельных портретов (data URL из offscreen Canvas)
+      function renderPixelPortraitToCanvas(canvas, heroId, skinId, sizePx) {
+        var pxSize = sizePx || 48;
+        canvas.width = pxSize;
+        canvas.height = pxSize;
+        var ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        var off = document.createElement('canvas');
+        off.width = 16;
+        off.height = 16;
+        var octx = off.getContext('2d');
+
+        var hero = getHeroById(heroId);
+        var pal = hero.palette;
+
+        octx.fillStyle = '#0b1021';
+        octx.fillRect(0, 0, 16, 16);
+
+        if (skinId === 'fischer_1972') {
+          octx.fillStyle = '#1e293b';
+          octx.fillRect(3, 11, 10, 5);
+          octx.fillStyle = '#f1c29b';
+          octx.fillRect(5, 4, 6, 6);
+          octx.fillStyle = '#eab308';
+          octx.fillRect(4, 2, 8, 3);
+          octx.fillStyle = '#0f172a';
+          octx.fillRect(6, 6, 1, 1);
+          octx.fillRect(9, 6, 1, 1);
+          octx.fillStyle = '#e2e8f0';
+          octx.fillRect(7, 11, 2, 4);
+        } else if (hero.id === 'bobby_fischer_100') {
+          octx.fillStyle = '#312e81';
+          octx.fillRect(3, 11, 10, 5);
+          octx.fillStyle = '#fde047';
+          octx.fillRect(4, 12, 8, 2);
+          octx.fillStyle = '#f2c39d';
+          octx.fillRect(5, 4, 6, 6);
+          octx.fillStyle = '#eab308';
+          octx.fillRect(4, 1, 8, 4);
+          octx.fillStyle = '#09090b';
+          octx.fillRect(6, 6, 1, 1);
+          octx.fillRect(9, 6, 1, 1);
+        } else if (skinId === 'mussolini') {
+          octx.fillStyle = '#18181b';
+          octx.fillRect(3, 11, 10, 5);
+          octx.fillStyle = '#dfa983';
+          octx.fillRect(5, 4, 6, 6);
+          octx.fillStyle = '#27272a';
+          octx.fillRect(5, 2, 6, 2);
+          octx.fillRect(6, 8, 4, 1);
+          octx.fillStyle = '#09090b';
+          octx.fillRect(6, 6, 1, 1);
+          octx.fillRect(9, 6, 1, 1);
+        } else {
+          octx.fillStyle = pal.suit;
+          octx.fillRect(3, 11, 10, 5);
+          octx.fillStyle = pal.suitAccent;
+          octx.fillRect(4, 12, 2, 3);
+          octx.fillRect(10, 12, 2, 3);
+
+          octx.fillStyle = pal.skin;
+          octx.fillRect(5, 4, 6, 6);
+          octx.fillStyle = pal.skinShade;
+          octx.fillRect(9, 5, 2, 5);
+
+          octx.fillStyle = pal.hair;
+          octx.fillRect(5, 2, 6, 2);
+          octx.fillStyle = pal.beard;
+          octx.fillRect(5, 8, 6, 2);
+
+          if (hero.id === 'ishowspeed') {
+            octx.fillStyle = '#ef4444';
+            octx.fillRect(3, 5, 2, 4);
+            octx.fillRect(11, 5, 2, 4);
+          } else if (hero.id === 'freddy_doom') {
+            octx.fillStyle = '#10b981';
+            octx.fillRect(4, 11, 8, 2);
+          } else if (hero.id === 'cyber_warden') {
+            octx.fillStyle = '#22d3ee';
+            octx.fillRect(5, 6, 6, 2);
+          }
+        }
+
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, pxSize, pxSize);
+        ctx.drawImage(off, 0, 0, 16, 16, 0, 0, pxSize, pxSize);
+      }
+
+      function makePortraitDataUrl(heroId, skinId) {
+        try {
+          var c = document.createElement('canvas');
+          renderPixelPortraitToCanvas(c, heroId, skinId, 48);
+          return c.toDataURL('image/png');
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function makeTabIconDataUrl(kind) {
+        try {
+          var c = document.createElement('canvas');
+          c.width = 48;
+          c.height = 48;
+          var octx = c.getContext('2d');
+          octx.imageSmoothingEnabled = false;
+          octx.fillStyle = '#0b1021';
+          octx.fillRect(0, 0, 48, 48);
+
+          if (kind === 'start') {
+            octx.fillStyle = '#fde047';
+            octx.fillRect(21, 3, 6, 9);
+            octx.fillStyle = '#e2e8f0';
+            octx.fillRect(18, 12, 12, 18);
+            octx.fillStyle = '#ef4444';
+            octx.fillRect(12, 24, 6, 9);
+            octx.fillRect(30, 24, 6, 9);
+            octx.fillStyle = '#f97316';
+            octx.fillRect(18, 30, 12, 6);
+            octx.fillStyle = '#fde047';
+            octx.fillRect(21, 36, 6, 9);
+          } else if (kind === 'skins') {
+            octx.fillStyle = '#1e293b';
+            octx.fillRect(15, 6, 18, 6);
+            octx.fillStyle = '#e8b695';
+            octx.fillRect(15, 12, 18, 18);
+            octx.fillStyle = '#09090b';
+            octx.fillRect(18, 18, 3, 6);
+            octx.fillRect(27, 18, 3, 6);
+            octx.fillStyle = '#22d3ee';
+            octx.fillRect(9, 30, 30, 15);
+          } else if (kind === 'buffs') {
+            octx.fillStyle = '#34d399';
+            octx.fillRect(12, 6, 24, 18);
+            octx.fillStyle = '#10b981';
+            octx.fillRect(15, 24, 18, 12);
+            octx.fillStyle = '#fde047';
+            octx.fillRect(21, 36, 6, 6);
+          } else {
+            octx.fillStyle = '#fbbf24';
+            octx.fillRect(9, 9, 15, 15);
+            octx.fillStyle = '#1e293b';
+            octx.fillRect(24, 9, 15, 15);
+            octx.fillRect(9, 24, 15, 15);
+            octx.fillStyle = '#e879f9';
+            octx.fillRect(24, 24, 15, 15);
+          }
+          return c.toDataURL('image/png');
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function makeBuffIconDataUrl(kind) {
+        try {
+          var c = document.createElement('canvas');
+          c.width = 48;
+          c.height = 48;
+          var ctx = c.getContext('2d');
+          ctx.imageSmoothingEnabled = false;
+          ctx.fillStyle = '#0b1021';
+          ctx.fillRect(0, 0, 48, 48);
+
+          if (kind === 'sword') {
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(21, 6, 6, 24);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(12, 27, 24, 5);
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(21, 32, 6, 9);
+          } else if (kind === 'shield') {
+            ctx.fillStyle = '#34d399';
+            ctx.fillRect(12, 8, 24, 18);
+            ctx.fillStyle = '#10b981';
+            ctx.fillRect(16, 26, 16, 12);
+            ctx.fillStyle = '#a7f3d0';
+            ctx.fillRect(21, 14, 6, 14);
+          } else if (kind === 'boots') {
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(12, 10, 10, 18);
+            ctx.fillRect(12, 24, 22, 10);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(24, 24, 10, 10);
+          } else {
+            ctx.fillStyle = '#fb923c';
+            ctx.fillRect(16, 10, 16, 20);
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(19, 16, 10, 16);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(12, 24, 24, 12);
+          }
+          return c.toDataURL('image/png');
+        } catch (_) {
+          return '';
+        }
+      }
+
+      function populateTabIcons() {
+        var map = {
+          'tab-icon-start': 'start',
+          'tab-icon-skins': 'skins',
+          'tab-icon-buffs': 'buffs',
+          'tab-icon-secrets': 'secrets'
+        };
+        Object.keys(map).forEach(function (id) {
+          var img = document.getElementById(id);
+          if (!img) return;
+          var url = makeTabIconDataUrl(map[id]);
+          if (url) {
+            img.src = url;
+          }
+        });
+      }
+
+      function syncMenuHeader() {
+        var hero = getActiveHero();
+        var skinId = getActiveSkinId(hero.id);
+        var skinObj = hero.skins[0];
+        for (var i = 0; i < hero.skins.length; i++) {
+          if (hero.skins[i].id === skinId) {
+            skinObj = hero.skins[i];
+            break;
+          }
+        }
+
+        var url = makePortraitDataUrl(hero.id, skinId);
+        var menuAv = document.getElementById('menu-active-avatar');
+        var hudAv = document.getElementById('hud-hero-avatar');
+        if (menuAv && url) menuAv.src = url;
+        if (hudAv && url) hudAv.src = url;
+
+        var hName = document.getElementById('menu-active-hero-name');
+        var sName = document.getElementById('menu-active-skin-name');
+        var cEl = document.getElementById('menu-coins-count');
+        var secEl = document.getElementById('menu-secrets-count');
+
+        if (hName) hName.textContent = hero.name;
+        if (sName) sName.textContent = skinObj ? skinObj.name : '';
+        if (cEl) cEl.textContent = saveData.coins + ' 🔑';
+
+        var unlockedSecrets = (saveData.unlockedSkins.fischer_1972 ? 1 : 0) +
+          (saveData.unlockedSkins.mussolini ? 1 : 0) +
+          (saveData.unlockedHeroes.bobby_fischer_100 ? 1 : 0);
+        if (secEl) secEl.textContent = unlockedSecrets + ' / 3';
+
+        populateTabIcons();
+      }
+
+      // Состояние камеры, мира x20, 25 волн, анимаций, квеста Супер-Миниган и Секретного Тоннеля с боссом
+      var canvas = document.getElementById('game-canvas');
+      var ctx = canvas ? canvas.getContext('2d') : null;
+
+      var appMode = 'menu'; // 'menu' | 'crash_cutscene' | 'playing' | 'secret_tunnel_boss' | 'evac_cutscene'
+      var currentLevelNum = 1;
+      var selectedLevelForStart = 1;
+      var cutsceneTimer = 0;
+      var cutsceneDuration = 2.6;
+
+      var aimMode = 'auto'; // 'auto' | 'manual'
+      var isFiringManual = false;
+
+      var camera = {
+        x: 0,
+        y: 0
+      };
+
+      var player = {
+        x: WORLD_WIDTH * 0.5,
+        y: WORLD_HEIGHT * 0.5,
+        vx: 0,
+        vy: 0,
+        aimAngle: 0,
+        hp: 10000,
+        maxHp: 10000,
+        fireCooldown: 0,
+        recoil: 0,
+        muzzleFlash: 0,
+        stridePhase: 0,
+        hitFlash: 0,
+        blinkTimer: 0,
+        hasSuperMinigun: false
+      };
+
+      var world = {
+        currentWave: 1,
+        totalWaves: WAVES_PER_LEVEL,
+        waveRemainingToSpawn: 0,
+        waveSpawnTimer: 0,
+        totalKills: 0,
+        bossKills: 0,
+        coinsCollectedInLevel: 0,
+        npcTalked: false,
+        questRewardClaimed: false,
+        wave10NpcSpawned: false,
+        superMinigunQuestActive: false,
+        superMinigunQuestKills: 0,
+        superMinigunQuestTarget: 12,
+        wave10NpcPos: { x: 0, y: 0 },
+        wave25ChoiceShown: false,
+        secret1Found: false,
+        secret1Pos: { x: 0, y: 0 },
+        npcPos: { x: 0, y: 0 },
+        landmarks: [],
+        obstacles: [],
+        enemies: [],
+        bullets: [],
+        casings: [],
+        coinPickups: [],
+        particles: [],
+        floatingTexts: [],
+        lockedEnemyId: null
+      };
+
+      var keysDown = {};
+      var mousePos = { x: 640, y: 360 };
+      var joystickState = { active: false, dx: 0, dy: 0, smoothX: 0, smoothY: 0 };
+
+      function resizeCanvas() {
+        if (!canvas) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var w = Math.max(320, window.innerWidth || 1280);
+        var h = Math.max(240, window.innerHeight || 720);
+        canvas.width = Math.floor(w * dpr);
+        canvas.height = Math.floor(h * dpr);
+        if (ctx) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+      }
+
+      function spawnBurstParticles(x, y, color, count, speedScale) {
+        var n = count || 8;
+        var sc = speedScale || 1;
+        for (var i = 0; i < n; i++) {
+          var a = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.6;
+          var spd = (55 + Math.random() * 130) * sc;
+          world.particles.push({
+            x: x,
+            y: y,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd,
+            size: 3 + (i % 3) * 2,
+            color: color,
+            life: 0.35 + Math.random() * 0.28,
+            maxLife: 0.63
+          });
+        }
+      }
+
+      function spawnFloatingText(x, y, text, color) {
+        world.floatingTexts.push({
+          x: x,
+          y: y,
+          text: text,
+          color: color || '#fde047',
+          life: 0.85,
+          maxLife: 0.85
+        });
+      }
+
+      // Насыщенные детали и укрытия по огромной карте (16000 x 11200 — в 20 раз больше базового вида)
+      function buildMassiveArenaDetails(levelNum) {
+        var landmarks = [];
+        var obstacles = [];
+        var cols = 8;
+        var rows = 6;
+        var padX = 1100;
+        var padY = 950;
+        var stepX = (WORLD_WIDTH - padX * 2) / (cols - 1);
+        var stepY = (WORLD_HEIGHT - padY * 2) / (rows - 1);
+
+        for (var r = 0; r < rows; r++) {
+          for (var cIdx = 0; cIdx < cols; cIdx++) {
+            var idx = r * cols + cIdx;
+            var jitterX = Math.sin(idx * 3.7 + levelNum) * 260;
+            var jitterY = Math.cos(idx * 2.9 + levelNum) * 220;
+            var lx = padX + cIdx * stepX + jitterX;
+            var ly = padY + r * stepY + jitterY;
+            var kind = (idx % 3 === 0) ? 'crater' : ((idx % 3 === 1) ? 'conduit' : 'pylon');
+
+            landmarks.push({
+              x: lx,
+              y: ly,
+              radius: kind === 'crater' ? 130 + (idx % 4) * 25 : 85,
+              kind: kind
+            });
+
+            obstacles.push({
+              x: lx + 145,
+              y: ly + 95,
+              r: (idx % 2 === 0) ? 28 : 24,
+              kind: (idx % 4 === 0) ? 'beacon' : 'crate'
+            });
+          }
+        }
+
+        return { landmarks: landmarks, obstacles: obstacles };
+      }
+
+      function getWaveQuota(levelNum, waveNum) {
+        return 4 + Math.floor(waveNum * 0.45) + Math.floor(levelNum / 6);
+      }
+
+      function spawnWave10SuperMinigunNpc() {
+        if (world.wave10NpcSpawned) return;
+        world.wave10NpcSpawned = true;
+        world.superMinigunQuestActive = true;
+        world.superMinigunQuestKills = 0;
+        world.superMinigunQuestTarget = 12;
+        world.wave10NpcPos = {
+          x: Math.max(400, Math.min(WORLD_WIDTH - 400, player.x + 280)),
+          y: Math.max(400, Math.min(WORLD_HEIGHT - 400, player.y - 160))
+        };
+        spawnFloatingText(world.wave10NpcPos.x, world.wave10NpcPos.y - 45, 'ИНЖЕНЕР ТИТАН [E]', '#fb923c');
+        showToast('🛠️ ВОЛНА 10: Появился НПЦ «ИНЖЕНЕР ТИТАН» — квест на СУПЕР-МИНИГАН!');
+      }
+
+      function startWave(levelNum, waveNum) {
+        world.currentWave = waveNum;
+        world.waveRemainingToSpawn = getWaveQuota(levelNum, waveNum);
+        world.waveSpawnTimer = 0.2;
+
+        if (waveNum === 10 && !world.wave10NpcSpawned) {
+          spawnWave10SuperMinigunNpc();
+        } else if (waveNum > 1) {
+          var isBossWave = (waveNum % 5 === 0);
+          showToast(isBossWave
+            ? ('⚠️ Волна ' + waveNum + '/' + WAVES_PER_LEVEL + ': КЛЮЧ-БОСС выходит на карту!')
+            : ('🌊 Волна ' + waveNum + '/' + WAVES_PER_LEVEL));
+        }
+
+        checkQuestCompletion();
+        updateHudTexts();
+      }
+
+      function spawnKeyEnemy(levelNum, waveNum, forceBoss) {
+        var angle = Math.random() * Math.PI * 2;
+        var dist = 520 + Math.random() * 480;
+        var ex = Math.max(220, Math.min(WORLD_WIDTH - 220, player.x + Math.cos(angle) * dist));
+        var ey = Math.max(220, Math.min(WORLD_HEIGHT - 220, player.y + Math.sin(angle) * dist));
+
+        var isBoss = Boolean(forceBoss || (waveNum % 5 === 0 && world.waveRemainingToSpawn === 1));
+        var hpBase = 95 + levelNum * 18 + waveNum * 14;
+        var hp = isBoss ? hpBase * 3.4 : hpBase;
+        var speed = (isBoss ? 76 : 88) + Math.min(105, levelNum * 2.5 + waveNum * 1.4);
+        var teethCount = isBoss ? 6 : (2 + ((levelNum + waveNum + world.enemies.length) % 4));
+        var keyColors = ['#f59e0b', '#e879f9', '#38bdf8', '#fb7185', '#34d399'];
+
+        world.enemies.push({
+          id: Math.random().toString(36).slice(2, 9),
+          x: ex,
+          y: ey,
+          hp: hp,
+          maxHp: hp,
+          speed: speed,
+          angle: 0,
+          wobble: Math.random() * Math.PI * 2,
+          hitFlash: 0,
+          attackPulse: 0,
+          teethCount: teethCount,
+          isBoss: isBoss,
+          isTunnelKing: false,
+          scale: isBoss ? 1.5 : 1.0,
+          color: isBoss ? '#ff2a5f' : keyColors[(levelNum + waveNum + world.enemies.length) % keyColors.length]
+        });
+
+        spawnBurstParticles(ex, ey, isBoss ? '#f59e0b' : '#38bdf8', 7, 0.8);
+      }
+
+      function spawnSecretTunnelBoss() {
+        world.enemies = [];
+        world.bullets = [];
+        world.coinPickups = [];
+        world.particles = [];
+        player.x = WORLD_WIDTH * 0.5;
+        player.y = WORLD_HEIGHT * 0.65;
+        player.hp = player.maxHp;
+
+        var bx = WORLD_WIDTH * 0.5;
+        var by = WORLD_HEIGHT * 0.36;
+        world.enemies.push({
+          id: 'secret_tunnel_key_king',
+          x: bx,
+          y: by,
+          hp: 4800 + currentLevelNum * 450,
+          maxHp: 4800 + currentLevelNum * 450,
+          speed: 112,
+          angle: 0,
+          wobble: 0,
+          hitFlash: 0,
+          attackPulse: 0,
+          teethCount: 8,
+          isBoss: true,
+          isTunnelKing: true,
+          scale: 2.35,
+          color: '#eab308'
+        });
+
+        spawnBurstParticles(bx, by, '#fde047', 18, 1.3);
+        showToast('👑 СЕКРЕТНЫЙ ТОННЕЛЬ: Босс «КОРОЛЬ-КЛЮЧ ДРЕВНИЙ»! Победите его за Бобби Фишера (+100%)!');
+      }
+
+      function setupLevelCombat(levelNum) {
+        currentLevelNum = Math.max(1, Math.min(21, levelNum || 1));
+        selectedLevelForStart = currentLevelNum;
+        var stats = getComputedStats();
+        var w = Math.max(320, window.innerWidth || 1280);
+        var h = Math.max(240, window.innerHeight || 720);
+
+        player.x = WORLD_WIDTH * 0.5;
+        player.y = WORLD_HEIGHT * 0.5;
+        player.vx = 0;
+        player.vy = 0;
+        player.aimAngle = 0;
+        player.maxHp = stats.maxHp;
+        player.hp = stats.maxHp;
+        player.fireCooldown = 0;
+        player.recoil = 0;
+        player.muzzleFlash = 0;
+        player.stridePhase = 0;
+        player.hitFlash = 0;
+        player.blinkTimer = 0;
+        player.hasSuperMinigun = false;
+        joystickState.smoothX = 0;
+        joystickState.smoothY = 0;
+
+        camera.x = Math.max(0, Math.min(WORLD_WIDTH - w, player.x - w * 0.5));
+        camera.y = Math.max(0, Math.min(WORLD_HEIGHT - h, player.y - h * 0.5));
+
+        var built = buildMassiveArenaDetails(currentLevelNum);
+        world.currentWave = 1;
+        world.totalWaves = WAVES_PER_LEVEL;
+        world.waveRemainingToSpawn = 0;
+        world.waveSpawnTimer = 0.2;
+        world.totalKills = 0;
+        world.bossKills = 0;
+        world.coinsCollectedInLevel = 0;
+        world.npcTalked = false;
+        world.questRewardClaimed = false;
+        world.wave10NpcSpawned = false;
+        world.superMinigunQuestActive = false;
+        world.superMinigunQuestKills = 0;
+        world.superMinigunQuestTarget = 12;
+        world.wave10NpcPos = { x: WORLD_WIDTH * 0.5 + 320, y: WORLD_HEIGHT * 0.5 - 240 };
+        world.wave25ChoiceShown = false;
+        world.secret1Found = Boolean(saveData.unlockedSkins.fischer_1972);
+        world.npcPos = { x: WORLD_WIDTH * 0.5 - 320, y: WORLD_HEIGHT * 0.5 - 220 };
+        world.secret1Pos = { x: WORLD_WIDTH * 0.5 + 420, y: WORLD_HEIGHT * 0.5 - 310 };
+        world.landmarks = built.landmarks;
+        world.obstacles = built.obstacles;
+        world.enemies = [];
+        world.bullets = [];
+        world.casings = [];
+        world.coinPickups = [];
+        world.particles = [];
+        world.floatingTexts = [];
+        world.lockedEnemyId = null;
+
+        startWave(currentLevelNum, 1);
+      }
+
+      function getQuestStatusText() {
+        var spec = LEVELS[currentLevelNum - 1] || LEVELS[0];
+        var q = spec.quest;
+        var doneTag = world.questRewardClaimed ? ' ✓ [Награда получена]' : '';
+
+        if (q.type === 'kills') {
+          var curK = Math.min(q.target, world.totalKills);
+          return 'Прогресс: ' + curK + ' / ' + q.target + ' ключей' + doneTag;
+        }
+        if (q.type === 'coins') {
+          var curC = Math.min(q.target, world.coinsCollectedInLevel);
+          return 'Прогресс: ' + curC + ' / ' + q.target + ' монет' + doneTag;
+        }
+        if (q.type === 'bosses') {
+          var curB = Math.min(q.target, world.bossKills);
+          return 'Прогресс: ' + curB + ' / ' + q.target + ' боссов' + doneTag;
+        }
+        if (q.type === 'wave_npc') {
+          var waveOk = world.currentWave >= q.targetWave;
+          return 'Волна ' + world.currentWave + '/' + q.targetWave + ' • НПЦ [E]: ' + (world.npcTalked && waveOk ? 'Сдано' : (waveOk ? 'Подойдите к НПЦ [E]' : 'Ждёт волну ' + q.targetWave)) + doneTag;
+        }
+        var kProg = Math.min(q.target, world.totalKills);
+        return 'Ключей: ' + kProg + '/' + q.target + ' • НПЦ [E]: ' + (world.npcTalked ? 'Отмечено' : 'Не отмечено') + doneTag;
+      }
+
+      function checkQuestCompletion() {
+        if (world.superMinigunQuestActive && !player.hasSuperMinigun && world.superMinigunQuestKills >= world.superMinigunQuestTarget) {
+          player.hasSuperMinigun = true;
+          world.superMinigunQuestActive = false;
+          spawnBurstParticles(player.x, player.y, '#fb923c', 18, 1.2);
+          spawnFloatingText(player.x, player.y - 44, 'СУПЕР-МИНИГАН!', '#fb923c');
+          showToast('⚡ Квест Инженера Титана выполнен! Получен СУПЕР-МИНИГАН!');
+        }
+
+        if (world.questRewardClaimed) return;
+        var spec = LEVELS[currentLevelNum - 1] || LEVELS[0];
+        var q = spec.quest;
+        var met = false;
+
+        if (q.type === 'kills' && world.totalKills >= q.target) met = true;
+        else if (q.type === 'coins' && world.coinsCollectedInLevel >= q.target) met = true;
+        else if (q.type === 'bosses' && world.bossKills >= q.target) met = true;
+        else if (q.type === 'wave_npc' && world.currentWave >= q.targetWave && world.npcTalked) met = true;
+        else if (q.type === 'combo_elite' && world.totalKills >= q.target && world.npcTalked) met = true;
+
+        if (met) {
+          world.questRewardClaimed = true;
+          var stats = getComputedStats();
+          var bonus = Math.round((25 + currentLevelNum * 4) * stats.coinMult);
+          saveData.coins += bonus;
+          writeSave();
+          spawnFloatingText(player.x, player.y - 52, '+' + bonus + ' 🔑 КВЕСТ!', '#34d399');
+          showToast('🎯 Квест ' + spec.npc.name + ' выполнен! +' + bonus + ' Монет Ключей!');
+          updateHudTexts();
+        }
+      }
+
+      function setOverlayVisibility(id, show) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (show) {
+          el.classList.remove('hidden');
+          if (id === 'npc-modal' || id === 'victory-overlay' || id === 'end-state-overlay' || id === 'level-select-modal' || id === 'wave25-choice-overlay') {
+            el.classList.add('flex');
+          }
+        } else {
+          el.classList.add('hidden');
+          if (id === 'npc-modal' || id === 'victory-overlay' || id === 'end-state-overlay' || id === 'level-select-modal' || id === 'wave25-choice-overlay') {
+            el.classList.remove('flex');
+          }
+        }
+      }
+
+      function renderLevelGridMarkup(targetContainer, closeModalAfterPick) {
+        if (!targetContainer) return;
+        var html = '';
+        for (var lvl = 1; lvl <= 20; lvl++) {
+          var isSel = selectedLevelForStart === lvl;
+          var isCleared = saveData.clearedLevels.indexOf(lvl) !== -1;
+          var cls = isSel
+            ? 'bg-amber-400 text-slate-950 border-amber-200 font-black'
+            : isCleared
+              ? 'bg-emerald-500/15 text-emerald-200 border-emerald-400/40'
+              : 'bg-slate-950/85 text-slate-200 border-slate-700/80 hover:border-amber-400/50';
+          html += '<button type="button" data-pick-level="' + lvl + '" data-close-modal="' + (closeModalAfterPick ? '1' : '0') + '" class="arcade-btn py-2 px-2.5 rounded-xl border text-left ' + cls + '">';
+          html += '  <div class="text-xs font-black">Ур. ' + lvl + (isCleared ? ' ✓' : '') + '</div>';
+          html += '  <div class="text-[10px] opacity-80 truncate">25 волн • ' + LEVELS[lvl - 1].npc.name + '</div>';
+          html += '</button>';
+        }
+
+        var s21Unlocked = saveData.secret21Unlocked || saveData.clearedLevels.indexOf(20) !== -1;
+        var s21Sel = selectedLevelForStart === 21;
+        html += '<button type="button" data-pick-level="21" data-close-modal="' + (closeModalAfterPick ? '1' : '0') + '" class="arcade-btn col-span-3 sm:col-span-5 mt-1 w-full p-3 rounded-2xl border text-left flex items-center justify-between gap-2 ' +
+          (s21Sel
+            ? 'bg-fuchsia-400 text-slate-950 border-fuchsia-200'
+            : s21Unlocked
+              ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/60'
+              : 'bg-slate-950/70 text-slate-300 border-fuchsia-500/30') + '">';
+        html += '  <div>';
+        html += '    <div class="text-xs font-black">★ СЕКРЕТНЫЙ УРОВЕНЬ 21: ИСТОК КЛЮЧЕЙ (25 ВОЛН)</div>';
+        html += '    <div class="text-[11px] opacity-85">Происхождение ключей + ракетный полёт домой, океан и интервью</div>';
+        html += '  </div>';
+        html += '  <span class="text-xs font-extrabold">' + (s21Unlocked ? 'ОТКРЫТ' : 'ПОСЛЕ 20 УР.') + '</span>';
+        html += '</button>';
+
+        targetContainer.innerHTML = html;
+      }
+
+      function openLevelSelectorModal() {
+        var grid = document.getElementById('modal-level-grid');
+        renderLevelGridMarkup(grid, true);
+        setOverlayVisibility('level-select-modal', true);
+      }
+
+      function enterMainMenu() {
+        appMode = 'menu';
+        isFiringManual = false;
+        setOverlayVisibility('main-menu-overlay', true);
+        setOverlayVisibility('hud-layer', false);
+        setOverlayVisibility('touch-controls', false);
+        setOverlayVisibility('btn-skip-cutscene', false);
+        setOverlayVisibility('npc-modal', false);
+        setOverlayVisibility('victory-overlay', false);
+        setOverlayVisibility('end-state-overlay', false);
+        setOverlayVisibility('level-select-modal', false);
+        setOverlayVisibility('wave25-choice-overlay', false);
+        syncMenuHeader();
+        renderActiveMenuTab();
+      }
+
+      function beginCrashCutscene(levelNum) {
+        currentLevelNum = Math.max(1, Math.min(21, levelNum || 1));
+        selectedLevelForStart = currentLevelNum;
+        appMode = 'crash_cutscene';
+        cutsceneTimer = 0;
+        cutsceneDuration = 2.6;
+
+        setOverlayVisibility('main-menu-overlay', false);
+        setOverlayVisibility('level-select-modal', false);
+        setOverlayVisibility('wave25-choice-overlay', false);
+        setOverlayVisibility('hud-layer', false);
+        setOverlayVisibility('touch-controls', false);
+        setOverlayVisibility('end-state-overlay', false);
+        setOverlayVisibility('victory-overlay', false);
+        setOverlayVisibility('btn-skip-cutscene', true);
+      }
+
+      function finishCrashCutsceneIntoPlay() {
+        setupLevelCombat(currentLevelNum);
+        appMode = 'playing';
+        setOverlayVisibility('btn-skip-cutscene', false);
+        setOverlayVisibility('hud-layer', true);
+        setOverlayVisibility('touch-controls', true);
+      }
+
+      function openWave25ChoiceModal() {
+        world.wave25ChoiceShown = true;
+        isFiringManual = false;
+        setOverlayVisibility('wave25-choice-overlay', true);
+      }
+
+      function enterSecretTunnelBossMode() {
+        setOverlayVisibility('wave25-choice-overlay', false);
+        appMode = 'secret_tunnel_boss';
+        spawnSecretTunnelBoss();
+        updateHudTexts();
+      }
+
+      function jumpToWave10ForTest() {
+        if (appMode !== 'playing' && appMode !== 'secret_tunnel_boss') {
+          setupLevelCombat(selectedLevelForStart || 1);
+          appMode = 'playing';
+          setOverlayVisibility('main-menu-overlay', false);
+          setOverlayVisibility('hud-layer', true);
+          setOverlayVisibility('touch-controls', true);
+        }
+        appMode = 'playing';
+        world.enemies = [];
+        startWave(currentLevelNum, 10);
+      }
+
+      function jumpToSecretTunnelForTest() {
+        if (appMode !== 'playing' && appMode !== 'secret_tunnel_boss') {
+          setupLevelCombat(selectedLevelForStart || 1);
+          setOverlayVisibility('main-menu-overlay', false);
+          setOverlayVisibility('hud-layer', true);
+          setOverlayVisibility('touch-controls', true);
+        }
+        world.currentWave = WAVES_PER_LEVEL;
+        enterSecretTunnelBossMode();
+      }
+
+      function handleSecretTunnelBossDefeated() {
+        var firstDrop = !saveData.unlockedHeroes.bobby_fischer_100;
+        saveData.unlockedHeroes.bobby_fischer_100 = true;
+        saveData.unlockedSkins.grandmaster_100 = true;
+        saveData.selectedHeroId = 'bobby_fischer_100';
+        saveData.selectedSkinByHero.bobby_fischer_100 = 'grandmaster_100';
+        saveData.coins += 250;
+        writeSave();
+        syncMenuHeader();
+        showToast(firstDrop
+          ? '👑 БОСС ПОВЕРЖЕН! Выпал персонаж «Бобби Фишер (+100%)» — ВСЁ +100%!'
+          : '👑 Король-Ключ побеждён! +250 Монет Ключей!');
+        finishLevelAfterWave25();
+      }
+
+      function finishLevelAfterWave25() {
+        var spec = LEVELS[currentLevelNum - 1] || LEVELS[0];
+        var stats = getComputedStats();
+        var reward = Math.round(spec.coinReward * stats.coinMult);
+        saveData.coins += reward;
+
+        if (saveData.clearedLevels.indexOf(currentLevelNum) === -1) {
+          saveData.clearedLevels.push(currentLevelNum);
+        }
+
+        if (!saveData.unlockedSkins.mussolini) {
+          saveData.unlockedSkins.mussolini = true;
+          showToast('🏆 Скин «Бенито Муссолини» для КейсО открыт за прохождение!');
+        }
+
+        if (currentLevelNum >= 5 && !saveData.unlockedSkins.gold_reactor) {
+          saveData.unlockedSkins.gold_reactor = true;
+          showToast('✨ Открыт скин «Золотой Реактор» для Мишки Фредди!');
+        }
+
+        if ((currentLevelNum >= 3 || saveData.coins >= 60) && !saveData.unlockedHeroes.cyber_warden) {
+          saveData.unlockedHeroes.cyber_warden = true;
+          showToast('⚡ Открыт новый персонаж: «Кибер-Страж»!');
+        }
+
+        if (currentLevelNum >= 20) {
+          saveData.secret21Unlocked = true;
+        }
+
+        saveData.completedAnyRun = true;
+        writeSave();
+
+        if (currentLevelNum === 21) {
+          startEvacuationCutscene();
+          return;
+        }
+
+        appMode = 'menu';
+        isFiringManual = false;
+        setOverlayVisibility('hud-layer', false);
+        setOverlayVisibility('touch-controls', false);
+
+        var endBadge = document.getElementById('end-state-badge');
+        var endTitle = document.getElementById('end-state-title');
+        var endDesc = document.getElementById('end-state-desc');
+        if (endBadge) {
+          endBadge.textContent = '25 ВОЛН ПРОЙДЕНО';
+          endBadge.className = 'text-xs font-black uppercase tracking-wider text-emerald-400';
+        }
+        if (endTitle) endTitle.textContent = spec.title + ' — ПРОЙДЕН!';
+        if (endDesc) {
+          endDesc.textContent = 'Награда: +' + reward + ' Монет Ключей. ' +
+            (saveData.unlockedHeroes.bobby_fischer_100
+              ? 'Персонаж «Бобби Фишер (+100%)» активен и даёт +100% ко всем показателям!'
+              : 'Вы можете повторить уровень или выбрать другой в меню.');
+        }
+        setOverlayVisibility('end-state-overlay', true);
+      }
+
+      function completeCurrentLevel() {
+        if (!world.wave25ChoiceShown) {
+          openWave25ChoiceModal();
+          return;
+        }
+        finishLevelAfterWave25();
+      }
+
+      function startEvacuationCutscene() {
+        appMode = 'evac_cutscene';
+        cutsceneTimer = 0;
+        cutsceneDuration = 4.6;
+        setOverlayVisibility('hud-layer', false);
+        setOverlayVisibility('touch-controls', false);
+        setOverlayVisibility('btn-skip-cutscene', true);
+      }
+
+      function finishEvacuationToVictory() {
+        appMode = 'menu';
+        setOverlayVisibility('btn-skip-cutscene', false);
+        setOverlayVisibility('victory-overlay', true);
+        var sumEl = document.getElementById('victory-summary-text');
+        if (sumEl) {
+          sumEl.textContent = 'Все 25 волн пройдены • Собрано монет: ' + saveData.coins + ' 🔑 • Скин Бенито Муссолини открыт!';
+        }
+      }
+
+      function triggerPlayerDefeat() {
+        appMode = 'menu';
+        isFiringManual = false;
+        setOverlayVisibility('hud-layer', false);
+        setOverlayVisibility('touch-controls', false);
+
+        var endBadge = document.getElementById('end-state-badge');
+        var endTitle = document.getElementById('end-state-title');
+        var endDesc = document.getElementById('end-state-desc');
+        if (endBadge) {
+          endBadge.textContent = 'СИГНАЛ ПОТЕРЯН НА ВОЛНЕ ' + world.currentWave + '/' + WAVES_PER_LEVEL;
+          endBadge.className = 'text-xs font-black uppercase tracking-wider text-rose-400';
+        }
+        if (endTitle) endTitle.textContent = 'КЛЮЧИ-МОНСТРЫ ПЕРЕГРУЗИЛИ БРОНЮ';
+        if (endDesc) endDesc.textContent = 'Прокачайте баффы за Монеты Ключей во вкладке «БАФФЫ» или попробуйте снова.';
+        setOverlayVisibility('end-state-overlay', true);
+      }
+
+      function updateHudTexts() {
+        var hero = getActiveHero();
+        var spec = LEVELS[currentLevelNum - 1] || LEVELS[0];
+        var stats = getComputedStats();
+        var heroLabel = document.getElementById('hud-hero-label');
+        var lvlLabel = document.getElementById('hud-level-label');
+        var coinsEl = document.getElementById('hud-coins');
+        var hpBar = document.getElementById('hud-hp-bar');
+        var hpText = document.getElementById('hud-hp-text');
+        var waveText = document.getElementById('hud-wave-text');
+        var questTitle = document.getElementById('hud-quest-title');
+        var questProg = document.getElementById('hud-quest-progress');
+        var miniEl = document.getElementById('hud-minigun-status');
+        var aimBtn = document.getElementById('btn-toggle-aim-mode');
+
+        if (heroLabel) heroLabel.textContent = hero.name + (stats.isUltra100 ? ' (+100%)' : '');
+        if (lvlLabel) {
+          lvlLabel.textContent = appMode === 'secret_tunnel_boss'
+            ? 'СЕКРЕТНЫЙ ТОННЕЛЬ • БОСС-КЛЮЧИК'
+            : (spec.title + ' • Волна ' + world.currentWave + '/' + WAVES_PER_LEVEL);
+        }
+        if (coinsEl) coinsEl.textContent = saveData.coins + ' 🔑';
+
+        var pct = Math.max(0, Math.min(100, (player.hp / Math.max(1, player.maxHp)) * 100));
+        if (hpBar) hpBar.style.width = pct.toFixed(1) + '%';
+        if (hpText) hpText.textContent = 'HP: ' + Math.max(0, Math.round(player.hp)) + ' / ' + Math.round(player.maxHp);
+
+        var activeEnemies = world.enemies.length + world.waveRemainingToSpawn;
+        if (waveText) waveText.textContent = 'Волна ' + world.currentWave + '/' + WAVES_PER_LEVEL + ' • Осталось: ' + activeEnemies;
+
+        if (world.superMinigunQuestActive && !player.hasSuperMinigun) {
+          if (questTitle) questTitle.textContent = 'Квест Инженера Титана: Сбить ' + world.superMinigunQuestTarget + ' ключей за СУПЕР-МИНИГАН';
+          if (questProg) questProg.textContent = 'Прогресс Супер-Миниган: ' + Math.min(world.superMinigunQuestTarget, world.superMinigunQuestKills) + ' / ' + world.superMinigunQuestTarget;
+        } else {
+          if (questTitle) questTitle.textContent = spec.npc.quest;
+          if (questProg) questProg.textContent = getQuestStatusText();
+        }
+
+        if (miniEl) {
+          if (player.hasSuperMinigun) {
+            miniEl.classList.remove('hidden');
+            miniEl.textContent = '⚡ СУПЕР-МИНИГАН АКТИВЕН (Двойной залп +250% темп)';
+          } else {
+            miniEl.classList.add('hidden');
+          }
+        }
+
+        if (aimBtn) {
+          aimBtn.textContent = aimMode === 'auto'
+            ? '🎯 Авто-наводка + Огонь [Q/F]'
+            : '🖱️ Ручное наведение + Кнопка Огонь [Q/F]';
+        }
+      }
+
+      function openNpcModal(customNpc) {
+        var spec = LEVELS[currentLevelNum - 1] || LEVELS[0];
+        var npc = customNpc || spec.npc;
+        var av = document.getElementById('npc-modal-avatar');
+        var nEl = document.getElementById('npc-modal-name');
+        var rEl = document.getElementById('npc-modal-role');
+        var sEl = document.getElementById('npc-modal-speech');
+        var qEl = document.getElementById('npc-modal-quest');
+        var stEl = document.getElementById('npc-modal-status');
+
+        if (av) {
+          var url = makePortraitDataUrl('cyber_warden', 'pulse_visor');
+          if (url) av.src = url;
+        }
+        if (nEl) nEl.textContent = npc.name;
+        if (rEl) rEl.textContent = npc.role + ' • ' + spec.mapName;
+        if (sEl) sEl.textContent = npc.speech;
+        if (qEl) qEl.textContent = npc.quest;
+        if (stEl) stEl.textContent = getQuestStatusText();
+
+        if (!customNpc && !world.npcTalked) {
+          world.npcTalked = true;
+          saveData.coins += 5;
+          writeSave();
+          checkQuestCompletion();
+          updateHudTexts();
+          if (stEl) stEl.textContent = getQuestStatusText();
+          showToast('💬 ' + npc.name + ': +5 Монет Ключей за связь!');
+        }
+
+        setOverlayVisibility('npc-modal', true);
+      }
+
+      function tryInteractNearby() {
+        if (appMode !== 'playing' && appMode !== 'secret_tunnel_boss') return;
+
+        if (world.wave10NpcSpawned) {
+          var dMiniNpc = Math.hypot(player.x - world.wave10NpcPos.x, player.y - world.wave10NpcPos.y);
+          if (dMiniNpc <= 135) {
+            openNpcModal({
+              name: 'Инженер Титан',
+              role: 'Мастер тяжёлого вооружения (Волна 10)',
+              speech: player.hasSuperMinigun
+                ? 'Супер-Миниган уже в твоих руках! Разноси ключи-монстров!'
+                : 'Сбей ' + world.superMinigunQuestTarget + ' ключей-монстров — и я соберу для тебя СУПЕР-МИНИГАН!',
+              quest: 'Квест: Сбить ' + world.superMinigunQuestTarget + ' ключей (' + Math.min(world.superMinigunQuestTarget, world.superMinigunQuestKills) + '/' + world.superMinigunQuestTarget + ')'
+            });
+            return;
+          }
+        }
+
+        if (currentLevelNum === 1 && !world.secret1Found) {
+          var dSecret = Math.hypot(player.x - world.secret1Pos.x, player.y - world.secret1Pos.y);
+          if (dSecret <= 125) {
+            world.secret1Found = true;
+            saveData.unlockedSkins.fischer_1972 = true;
+            saveData.unlockedHeroes.ishowspeed = true;
+            saveData.selectedHeroId = 'ishowspeed';
+            saveData.selectedSkinByHero.ishowspeed = 'fischer_1972';
+            writeSave();
+            syncMenuHeader();
+            spawnBurstParticles(player.x, player.y, '#eab308', 16, 1.1);
+            showToast('♟️ Секрет 1972 найден! Скин «Бобби Фишер (1972)» открыт и экипирован!');
+            return;
+          }
+        }
+
+        openNpcModal();
+      }
+
+      // Отрисовка персонажа от 3-го лица: шагающие ноги, открытое лицо с морганием/реакцией, руки держат пулемёт / супер-миниган ниже головы
+      function drawCharacterWithGun(c, x, y, angle, heroId, skinId, stridePhase, recoil, muzzleFlash, hitFlash, blinkTimer, hasSuperMinigun) {
+        var hero = getHeroById(heroId);
+        var pal = hero.palette;
+        var facingLeft = Math.cos(angle) < 0;
+        var dirSign = facingLeft ? -1 : 1;
+        var bobY = Math.abs(Math.sin(stridePhase)) * -2.6;
+        var leftLegSwing = Math.sin(stridePhase) * 6.5;
+        var rightLegSwing = -Math.sin(stridePhase) * 6.5;
+        var leftLegLift = Math.max(0, Math.sin(stridePhase)) * 3.5;
+        var rightLegLift = Math.max(0, -Math.sin(stridePhase)) * 3.5;
+
+        var skinTone = hitFlash > 0 ? '#ffffff' : pal.skin;
+        var skinShadeTone = hitFlash > 0 ? '#fef08a' : pal.skinShade;
+        var suitTone = hitFlash > 0 ? '#ffffff' : pal.suit;
+        var suitShadeTone = hitFlash > 0 ? '#e2e8f0' : pal.suitShade;
+        var accentTone = hitFlash > 0 ? '#fde047' : pal.suitAccent;
+
+        c.save();
+        c.translate(x, y);
+
+        // Тень и шаг ног
+        c.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        c.beginPath();
+        c.ellipse(0, 19, 17, 6, 0, 0, Math.PI * 2);
+        c.fill();
+
+        // Левая и правая ноги в 2D виде от 3-го лица
+        c.fillStyle = hitFlash > 0 ? '#ffffff' : '#1e293b';
+        c.fillRect(-9, 7 + bobY - leftLegLift, 6, 12);
+        c.fillRect(3, 7 + bobY - rightLegLift, 6, 12);
+
+        c.fillStyle = accentTone;
+        c.fillRect(-10 + leftLegSwing * 0.45, 16 + bobY - leftLegLift, 8, 4);
+        c.fillRect(2 + rightLegSwing * 0.45, 16 + bobY - rightLegLift, 8, 4);
+
+        // Торс
+        c.fillStyle = suitTone;
+        c.fillRect(-11, -7 + bobY, 22, 14);
+        c.fillStyle = suitShadeTone;
+        c.fillRect(-11, 4 + bobY, 22, 3);
+        c.fillStyle = accentTone;
+        c.fillRect(-9, -5 + bobY, 4, 8);
+        c.fillRect(5, -5 + bobY, 4, 8);
+
+        // Голова и открытое лицо (не перекрытое пулемётом)
+        c.fillStyle = skinTone;
+        c.fillRect(-8, -22 + bobY, 16, 15);
+        c.fillStyle = skinShadeTone;
+        c.fillRect(facingLeft ? -8 : 5, -21 + bobY, 3, 13);
+
+        if (skinId === 'fischer_1972') {
+          c.fillStyle = '#eab308';
+          c.fillRect(-8, -25 + bobY, 16, 4);
+        } else if (skinId === 'mussolini') {
+          c.fillStyle = '#27272a';
+          c.fillRect(-8, -25 + bobY, 16, 4);
+          c.fillRect(-3, -11 + bobY, 6, 2);
+        } else {
+          c.fillStyle = pal.hair;
+          c.fillRect(-8, -25 + bobY, 16, 4);
+          if (hero.id === 'ishowspeed') {
+            c.fillStyle = '#ef4444';
+            c.fillRect(-10, -20 + bobY, 2, 7);
+            c.fillRect(8, -20 + bobY, 2, 7);
+          } else if (hero.id === 'freddy_doom') {
+            c.fillStyle = '#10b981';
+            c.fillRect(-6, -26 + bobY, 12, 2);
+          }
+          c.fillStyle = pal.beard;
+          c.fillRect(-6, -11 + bobY, 12, 4);
+        }
+
+        // Глаза с анимацией моргания и рот
+        var eyeShift = dirSign * 1.5;
+        var isBlinking = blinkTimer > 4.6;
+        if (isBlinking) {
+          c.fillStyle = '#0f172a';
+          c.fillRect(-5 + eyeShift, -16 + bobY, 4, 1.5);
+          c.fillRect(1 + eyeShift, -16 + bobY, 4, 1.5);
+        } else {
+          c.fillStyle = '#f8fafc';
+          c.fillRect(-5 + eyeShift, -17 + bobY, 4, 3);
+          c.fillRect(1 + eyeShift, -17 + bobY, 4, 3);
+          c.fillStyle = '#0f172a';
+          c.fillRect(-4 + eyeShift + dirSign * 0.6, -16 + bobY, 2, 2);
+          c.fillRect(2 + eyeShift + dirSign * 0.6, -16 + bobY, 2, 2);
+        }
+        c.fillStyle = '#7c2d12';
+        c.fillRect(-2 + eyeShift, -12 + bobY, 4, 1.5);
+
+        // Руки и пулемёт / супер-миниган (поворачиваются в сторону цели)
+        c.save();
+        c.translate(dirSign * 2, 1 + bobY);
+        c.rotate(angle);
+
+        var gunKick = recoil * 6.5;
+        var gunX = 4 - gunKick;
+
+        // Дальняя рука удерживает цевьё
+        c.fillStyle = skinShadeTone;
+        c.fillRect(1 - gunKick * 0.5, -7, 13, 4.5);
+
+        // Корпус и стволы
+        c.fillStyle = '#3c495e';
+        c.fillRect(gunX, -4, hasSuperMinigun ? 16 : 13, hasSuperMinigun ? 11 : 8);
+        c.fillStyle = hasSuperMinigun ? '#fb923c' : '#9fb0c7';
+        c.fillRect(gunX + (hasSuperMinigun ? 16 : 13), -4, 15, 2.5);
+        c.fillRect(gunX + (hasSuperMinigun ? 16 : 13), 0, 15, 2.5);
+        if (hasSuperMinigun) {
+          c.fillStyle = '#fde047';
+          c.fillRect(gunX + 16, 4, 15, 2.5);
+        }
+        c.fillStyle = accentTone;
+        c.fillRect(gunX + 3, -4, 4, 2);
+
+        // Ближняя рука на рукояти
+        c.fillStyle = skinTone;
+        c.fillRect(2 - gunKick, 2, 11, 5);
+        c.fillStyle = accentTone;
+        c.fillRect(0 - gunKick, 2, 3, 5);
+
+        // Вспышка выстрела
+        if (muzzleFlash > 0) {
+          c.fillStyle = '#fde68a';
+          c.beginPath();
+          c.moveTo(gunX + 26, 0);
+          c.lineTo(gunX + 42, -8);
+          c.lineTo(gunX + 37, 0);
+          c.lineTo(gunX + 42, 8);
+          c.closePath();
+          c.fill();
+        }
+
+        c.restore();
+        c.restore();
+      }
+
+      // Отрисовка уникального человекоподобного НПЦ уровня с анимацией дыхания и шага
+      function drawHumanNpc(c, x, y, npcSpec, timeSec) {
+        var stride = Math.sin(timeSec * 3.4) * 2.8;
+        var bob = Math.abs(Math.cos(timeSec * 3.4)) * -1.8;
+
+        c.save();
+        c.translate(x, y);
+
+        c.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        c.fillRect(-13, 17, 26, 6);
+
+        c.fillStyle = '#1e293b';
+        c.fillRect(-8, 7 + bob + stride * 0.5, 6, 12);
+        c.fillRect(2, 7 + bob - stride * 0.5, 6, 12);
+
+        c.fillStyle = npcSpec.coat || '#0e7490';
+        c.fillRect(-10, -8 + bob, 20, 16);
+        c.fillStyle = npcSpec.accent || '#22d3ee';
+        c.fillRect(-8, -6 + bob, 4, 12);
+        c.fillRect(4, -6 + bob, 4, 12);
+
+        c.fillStyle = '#e2e8f0';
+        c.fillRect(10, -3 + bob, 6, 8);
+        c.fillStyle = npcSpec.accent || '#38bdf8';
+        c.fillRect(11, -1 + bob, 4, 4);
+
+        c.fillStyle = '#e6b89c';
+        c.fillRect(-7, -21 + bob, 14, 13);
+        c.fillStyle = npcSpec.hair || '#334155';
+        c.fillRect(-7, -24 + bob, 14, 4);
+
+        c.fillStyle = '#ffffff';
+        c.fillRect(-4, -16 + bob, 3, 3);
+        c.fillRect(1, -16 + bob, 3, 3);
+        c.fillStyle = '#0f172a';
+        c.fillRect(-3, -15 + bob, 2, 2);
+        c.fillRect(2, -15 + bob, 2, 2);
+        c.fillRect(-2, -11 + bob, 4, 1.5);
+
+        c.fillStyle = '#e0f2fe';
+        c.font = '700 11px Inter, sans-serif';
+        c.textAlign = 'center';
+        c.fillText(npcSpec.name + ' [E]', 0, -31 + bob);
+
+        c.restore();
+      }
+
+      // Отрисовка врага-ключика (и увеличенного Ключа-Босса в Секретном Тоннеле)
+      function drawKeyMonster(c, enemy, isLocked) {
+        var hop = Math.abs(Math.sin(enemy.wobble * 1.45)) * -4.5;
+        var wiggle = Math.sin(enemy.wobble * 2.3) * 0.16;
+        var sc = enemy.scale || 1;
+        var isFlashing = enemy.hitFlash > 0;
+        var chompOffset = enemy.attackPulse > 0 ? Math.sin(enemy.attackPulse * Math.PI) * 3 : 0;
+
+        c.save();
+        c.translate(enemy.x, enemy.y);
+
+        c.fillStyle = 'rgba(0, 0, 0, 0.38)';
+        c.fillRect(-16 * sc, 14 * sc, 32 * sc, 6);
+
+        c.save();
+        c.scale(sc, sc);
+        c.translate(0, hop);
+        c.rotate(enemy.angle + wiggle);
+
+        // Кольцо/головка ключа
+        c.fillStyle = isFlashing ? '#ffffff' : enemy.color;
+        c.fillRect(-20, -11, 14, 22);
+        c.fillStyle = isFlashing ? '#ffffff' : '#fef08a';
+        c.fillRect(-18, -9, 10, 4);
+        c.fillStyle = '#12091d';
+        c.fillRect(-16, -5, 6, 10);
+
+        // Светящиеся глаза в кольце ключа
+        c.fillStyle = '#ff2a5f';
+        c.fillRect(-15, -3, 2, 2);
+        c.fillRect(-12, 1, 2, 2);
+
+        // Стержень ключа
+        c.fillStyle = isFlashing ? '#ffffff' : '#e2e8f0';
+        c.fillRect(-6, -3, 24, 6);
+        c.fillStyle = isFlashing ? '#ffffff' : enemy.color;
+        c.fillRect(-6, -3, 24, 2);
+
+        // Бородка и зубья ключа (анимация лязга при атаке)
+        c.fillStyle = isFlashing ? '#ffffff' : '#fbbf24';
+        c.fillRect(14, -5 + chompOffset * 0.5, 5, 10);
+        for (var t = 0; t < enemy.teethCount; t++) {
+          var tx = 3 + t * 3.5;
+          var toothLen = (t % 2 === 0) ? 7 : 5;
+          c.fillRect(tx, 3 + chompOffset, 2, toothLen);
+        }
+
+        c.restore();
+
+        if (isLocked) {
+          c.strokeStyle = '#fde047';
+          c.lineWidth = 2;
+          c.strokeRect(-24 * sc, -22 * sc, 48 * sc, 44 * sc);
+        }
+
+        var bw = 34 * sc;
+        var hpPct = Math.max(0, enemy.hp / Math.max(1, enemy.maxHp));
+        var barY = -29 * sc;
+        c.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        c.fillRect(-bw / 2, barY, bw, 4);
+        c.fillStyle = enemy.isTunnelKing ? '#fde047' : (enemy.isBoss ? '#f59e0b' : '#f43f5e');
+        c.fillRect(-bw / 2, barY, bw * hpPct, 4);
+
+        c.restore();
+      }
+
+      function drawPixelKeyPickup(c, x, y, timeSec) {
+        var bob = Math.sin(timeSec * 5 + x * 0.05) * 3;
+        c.save();
+        c.translate(x, y + bob);
+        c.fillStyle = '#fbbf24';
+        c.fillRect(-8, -5, 7, 10);
+        c.fillStyle = '#0f172a';
+        c.fillRect(-6, -2, 3, 4);
+        c.fillStyle = '#fbbf24';
+        c.fillRect(-1, -2, 10, 4);
+        c.fillRect(4, 2, 2, 3);
+        c.fillRect(7, 2, 2, 4);
+        c.restore();
+      }
+
+      function drawArenaObstacle(c, obs, accentColor, timeSec) {
+        var pulse = 0.5 + 0.5 * Math.sin(timeSec * 3.5 + obs.x * 0.01);
+        c.save();
+        c.translate(obs.x, obs.y);
+        c.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        c.beginPath();
+        c.ellipse(0, obs.r * 0.65, obs.r * 1.05, obs.r * 0.45, 0, 0, Math.PI * 2);
+        c.fill();
+
+        if (obs.kind === 'beacon') {
+          c.fillStyle = '#334155';
+          c.fillRect(-14, -18, 28, 28);
+          c.fillStyle = accentColor;
+          c.globalAlpha = 0.55 + pulse * 0.45;
+          c.fillRect(-6, -12, 12, 10);
+          c.globalAlpha = 1;
+        } else {
+          c.fillStyle = '#475569';
+          c.fillRect(-16, -16, 32, 32);
+          c.strokeStyle = 'rgba(226, 232, 240, 0.25)';
+          c.lineWidth = 2;
+          c.strokeRect(-13, -13, 26, 26);
+        }
+        c.restore();
+      }
+
+      // Анимированный фон Юпитера и живое превью героя на главном меню
+      function drawSpaceBackdrop(c, w, h, timeSec) {
+        var grad = c.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#0d1326');
+        grad.addColorStop(0.55, '#15203b');
+        grad.addColorStop(1, '#1c182e');
+        c.fillStyle = grad;
+        c.fillRect(0, 0, w, h);
+
+        c.fillStyle = 'rgba(226, 232, 240, 0.75)';
+        for (var s = 0; s < 55; s++) {
+          var sx = ((s * 173 + timeSec * (6 + (s % 4) * 2.5)) % (w + 40)) - 20;
+          var sy = (s * 97) % h;
+          var sz = (s % 3 === 0) ? 2.2 : 1.3;
+          c.fillRect(sx, sy, sz, sz);
+        }
+
+        // Планета Юпитер с полосами
+        var jx = w * 0.82;
+        var jy = h * 0.25;
+        var jr = Math.min(w, h) * 0.16;
+        c.save();
+        c.beginPath();
+        c.arc(jx, jy, jr, 0, Math.PI * 2);
+        c.clip();
+        c.fillStyle = '#c27849';
+        c.fillRect(jx - jr, jy - jr, jr * 2, jr * 2);
+        c.fillStyle = '#dfb082';
+        c.fillRect(jx - jr, jy - jr * 0.45 + Math.sin(timeSec) * 2, jr * 2, jr * 0.24);
+        c.fillStyle = '#8e4b2c';
+        c.fillRect(jx - jr, jy + jr * 0.05 + Math.cos(timeSec) * 2, jr * 2, jr * 0.22);
+        c.fillStyle = '#d96b43';
+        c.beginPath();
+        c.ellipse(jx + jr * 0.22, jy + jr * 0.2, jr * 0.22, jr * 0.12, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        // Дрейфующие силуэты ключей
+        for (var k = 0; k < 4; k++) {
+          var kx = ((k * 310 + timeSec * (26 + k * 6)) % (w + 120)) - 60;
+          var ky = h * (0.2 + k * 0.18) + Math.sin(timeSec * 2 + k) * 14;
+          c.save();
+          c.translate(kx, ky);
+          c.rotate(Math.sin(timeSec * 1.5 + k) * 0.25);
+          c.fillStyle = 'rgba(251, 191, 36, 0.24)';
+          c.fillRect(-12, -6, 8, 12);
+          c.fillRect(-4, -2, 16, 4);
+          c.fillRect(8, 2, 2, 4);
+          c.restore();
+        }
+      }
+
+      function drawCrashCutscene(c, w, h) {
+        drawSpaceBackdrop(c, w, h, animTimeSec);
+        var p = Math.min(1, cutsceneTimer / Math.max(0.1, cutsceneDuration));
+        var rx = w * (0.2 + p * 0.35);
+        var ry = h * (0.18 + p * 0.56);
+
+        c.save();
+        c.translate(rx, ry);
+        c.rotate(0.62);
+        c.fillStyle = '#e2e8f0';
+        c.fillRect(-14, -28, 28, 56);
+        c.fillStyle = '#ef4444';
+        c.fillRect(-24, 6, 10, 22);
+        c.fillRect(14, 6, 10, 22);
+        c.fillStyle = '#fb923c';
+        c.beginPath();
+        c.moveTo(-10, 28);
+        c.lineTo(0, 56 + Math.sin(animTimeSec * 30) * 10);
+        c.lineTo(10, 28);
+        c.closePath();
+        c.fill();
+        c.restore();
+
+        c.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        c.fillRect(w * 0.5 - 230, h - 115, 460, 68);
+        c.fillStyle = '#fde047';
+        c.font = '800 18px Inter, sans-serif';
+        c.textAlign = 'center';
+        c.fillText('ПОСАДКА НА ПОВЕРХНОСТЬ • УРОВЕНЬ ' + currentLevelNum, w * 0.5, h - 82);
+        c.fillStyle = '#cbd5e1';
+        c.font = '600 13px Inter, sans-serif';
+        c.fillText('25 волн ключей-монстров • Карта ×20', w * 0.5, h - 58);
+      }
+
+      function drawEvacCutscene(c, w, h) {
+        var oceanGrad = c.createLinearGradient(0, 0, 0, h);
+        oceanGrad.addColorStop(0, '#0f294a');
+        oceanGrad.addColorStop(0.5, '#0b4f6c');
+        oceanGrad.addColorStop(1, '#06283d');
+        c.fillStyle = oceanGrad;
+        c.fillRect(0, 0, w, h);
+
+        c.fillStyle = 'rgba(125, 211, 252, 0.25)';
+        for (var i = 0; i < 14; i++) {
+          var wy = h * 0.58 + i * 24 + Math.sin(animTimeSec * 2.5 + i) * 6;
+          c.fillRect(0, wy, w, 3);
+        }
+
+        var bx = w * 0.5 + Math.sin(animTimeSec * 1.4) * 18;
+        var by = h * 0.56 + Math.cos(animTimeSec * 2.1) * 7;
+        c.fillStyle = '#f8fafc';
+        c.fillRect(bx - 70, by - 14, 140, 24);
+        c.fillStyle = '#ef4444';
+        c.fillRect(bx - 70, by + 4, 140, 6);
+
+        c.fillStyle = 'rgba(2, 6, 23, 0.8)';
+        c.fillRect(w * 0.5 - 260, 32, 520, 74);
+        c.fillStyle = '#38bdf8';
+        c.font = '800 18px Inter, sans-serif';
+        c.textAlign = 'center';
+        c.fillText('ЭВАКУАЦИЯ В ОКЕАНЕ И ПРЕСС-ИНТЕРВЬЮ', w * 0.5, 64);
+        c.fillStyle = '#e2e8f0';
+        c.font = '600 13px Inter, sans-serif';
+        c.fillText('«Мы закрыли Исток Ключей после 25 волн!»', w * 0.5, 88);
+      }
+
+      // Отрисовка деталей огромной карты (кратеры, энерго-магистрали, пилоны)
+      function drawWorldLandmark(c, lm, accentColor, timeSec) {
+        c.save();
+        c.translate(lm.x, lm.y);
+        if (lm.kind === 'crater') {
+          c.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          c.lineWidth = 6;
+          c.beginPath();
+          c.arc(0, 0, lm.radius, 0, Math.PI * 2);
+          c.stroke();
+          c.fillStyle = 'rgba(9, 13, 24, 0.35)';
+          c.beginPath();
+          c.arc(0, 0, lm.radius * 0.85, 0, Math.PI * 2);
+          c.fill();
+        } else if (lm.kind === 'conduit') {
+          c.fillStyle = 'rgba(30, 41, 59, 0.72)';
+          c.fillRect(-lm.radius, -14, lm.radius * 2, 28);
+          c.fillStyle = accentColor;
+          c.globalAlpha = 0.2 + 0.15 * Math.sin(timeSec * 3 + lm.x * 0.01);
+          c.fillRect(-lm.radius + 10, -3, lm.radius * 2 - 20, 6);
+          c.globalAlpha = 1;
+        } else {
+          c.fillStyle = 'rgba(15, 23, 42, 0.65)';
+          c.fillRect(-32, -32, 64, 64);
+          c.strokeStyle = accentColor;
+          c.globalAlpha = 0.35;
+          c.strokeRect(-24, -24, 48, 48);
+          c.globalAlpha = 1;
+        }
+        c.restore();
+      }
+
+      // Мини-карта в правом верхнем углу HUD для карты x20
+      function drawMinimap() {
+        var mm = document.getElementById('hud-minimap');
+        if (!mm) return;
+        var mctx = mm.getContext('2d');
+        if (!mctx) return;
+        var mw = mm.width;
+        var mh = mm.height;
+        mctx.clearRect(0, 0, mw, mh);
+
+        mctx.fillStyle = 'rgba(10, 16, 30, 0.92)';
+        mctx.fillRect(0, 0, mw, mh);
+
+        var sx = mw / WORLD_WIDTH;
+        var sy = mh / WORLD_HEIGHT;
+
+        mctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+        mctx.lineWidth = 1;
+        mctx.strokeRect(
+          camera.x * sx,
+          camera.y * sy,
+          Math.min(mw, (window.innerWidth || 1280) * sx),
+          Math.min(mh, (window.innerHeight || 720) * sy)
+        );
+
+        mctx.fillStyle = '#38bdf8';
+        mctx.fillRect(world.npcPos.x * sx - 2, world.npcPos.y * sy - 2, 4, 4);
+
+        if (world.wave10NpcSpawned) {
+          mctx.fillStyle = '#f97316';
+          mctx.fillRect(world.wave10NpcPos.x * sx - 2.5, world.wave10NpcPos.y * sy - 2.5, 5, 5);
+        }
+
+        for (var i = 0; i < world.enemies.length; i++) {
+          var en = world.enemies[i];
+          mctx.fillStyle = en.isTunnelKing ? '#fde047' : (en.isBoss ? '#f43f5e' : '#fb7185');
+          var r = en.isTunnelKing ? 3.5 : (en.isBoss ? 2.5 : 1.5);
+          mctx.fillRect(en.x * sx - r * 0.5, en.y * sy - r * 0.5, r, r);
+        }
+
+        mctx.fillStyle = '#34d399';
+        mctx.fillRect(player.x * sx - 2.5, player.y * sy - 2.5, 5, 5);
+      }
+
+      // Отрисовка активного геймплея с плавной камерой по миру x20 и анимациями
+      function drawPlayingScene(c, w, h, timeSec) {
+        var spec = LEVELS[currentLevelNum - 1] || LEVELS[0];
+        var colors = (appMode === 'secret_tunnel_boss')
+          ? { ground: '#1a1229', groundAlt: '#130d1f', line: 'rgba(232, 121, 249, 0.14)', accent: '#facc15' }
+          : spec.mapColors;
+
+        c.fillStyle = colors.ground;
+        c.fillRect(0, 0, w, h);
+
+        c.save();
+        c.translate(-camera.x, -camera.y);
+
+        var tile = 96;
+        var startX = Math.max(0, Math.floor(camera.x / tile) * tile);
+        var endX = Math.min(WORLD_WIDTH, camera.x + w + tile);
+        var startY = Math.max(0, Math.floor(camera.y / tile) * tile);
+        var endY = Math.min(WORLD_HEIGHT, camera.y + h + tile);
+
+        c.fillStyle = colors.groundAlt;
+        for (var gx = startX; gx < endX; gx += tile * 2) {
+          for (var gy = startY; gy < endY; gy += tile * 2) {
+            c.fillRect(gx, gy, tile, tile);
+            if (gx + tile < endX && gy + tile < endY) {
+              c.fillRect(gx + tile, gy + tile, tile, tile);
+            }
+          }
+        }
+
+        c.strokeStyle = colors.line || 'rgba(255, 255, 255, 0.08)';
+        c.lineWidth = 1;
+        for (var lx = startX; lx <= endX; lx += tile) {
+          c.beginPath();
+          c.moveTo(lx, startY);
+          c.lineTo(lx, endY);
+          c.stroke();
+        }
+        for (var ly = startY; ly <= endY; ly += tile) {
+          c.beginPath();
+          c.moveTo(startX, ly);
+          c.lineTo(endX, ly);
+          c.stroke();
+        }
+
+        c.strokeStyle = colors.accent;
+        c.lineWidth = 5;
+        c.strokeRect(16, 16, WORLD_WIDTH - 32, WORLD_HEIGHT - 32);
+
+        for (var lmIdx = 0; lmIdx < world.landmarks.length; lmIdx++) {
+          var lm = world.landmarks[lmIdx];
+          if (lm.x + lm.radius < camera.x - 160 || lm.x - lm.radius > camera.x + w + 160) continue;
+          if (lm.y + lm.radius < camera.y - 160 || lm.y - lm.radius > camera.y + h + 160) continue;
+          drawWorldLandmark(c, lm, colors.accent, timeSec);
+        }
+
+        for (var o = 0; o < world.obstacles.length; o++) {
+          var obs = world.obstacles[o];
+          if (obs.x < camera.x - 120 || obs.x > camera.x + w + 120 || obs.y < camera.y - 120 || obs.y > camera.y + h + 120) continue;
+          drawArenaObstacle(c, obs, colors.accent, timeSec);
+        }
+
+        drawHumanNpc(c, world.npcPos.x, world.npcPos.y, spec.npc, timeSec);
+
+        if (world.wave10NpcSpawned) {
+          drawHumanNpc(c, world.wave10NpcPos.x, world.wave10NpcPos.y, {
+            name: 'Инженер Титан (Супер-Миниган)',
+            coat: '#c2410c',
+            accent: '#fde047',
+            hair: '#431407'
+          }, timeSec);
+        }
+
+        if (currentLevelNum === 1 && !world.secret1Found) {
+          var secBob = Math.sin(timeSec * 4) * 3;
+          c.save();
+          c.translate(world.secret1Pos.x, world.secret1Pos.y + secBob);
+          c.fillStyle = '#eab308';
+          c.fillRect(-16, -16, 32, 32);
+          c.fillStyle = '#1e293b';
+          c.fillRect(-16, -16, 16, 16);
+          c.fillRect(0, 0, 16, 16);
+          c.fillStyle = '#fde047';
+          c.font = '700 11px Inter, sans-serif';
+          c.textAlign = 'center';
+          c.fillText('СЕКРЕТ 1972 [E]', 0, -24);
+          c.restore();
+        }
+
+        for (var cp = 0; cp < world.coinPickups.length; cp++) {
+          var coin = world.coinPickups[cp];
+          drawPixelKeyPickup(c, coin.x, coin.y, timeSec);
+        }
+
+        for (var e = 0; e < world.enemies.length; e++) {
+          var en = world.enemies[e];
+          drawKeyMonster(c, en, en.id === world.lockedEnemyId);
+        }
+
+        for (var b = 0; b < world.bullets.length; b++) {
+          var bl = world.bullets[b];
+          c.fillStyle = bl.superMinigun ? '#fb923c' : '#fde047';
+          var bSize = bl.superMinigun ? 11 : 8;
+          c.fillRect(bl.x - bSize * 0.5, bl.y - bSize * 0.5, bSize, bSize);
+        }
+
+        c.fillStyle = '#f59e0b';
+        for (var cs = 0; cs < world.casings.length; cs++) {
+          var cas = world.casings[cs];
+          c.fillRect(cas.x - 2, cas.y - 2, 4, 3);
+        }
+
+        // Частицы искр/пыли
+        for (var pt = 0; pt < world.particles.length; pt++) {
+          var pObj = world.particles[pt];
+          c.globalAlpha = Math.max(0, pObj.life / Math.max(0.01, pObj.maxLife));
+          c.fillStyle = pObj.color;
+          c.fillRect(pObj.x - pObj.size * 0.5, pObj.y - pObj.size * 0.5, pObj.size, pObj.size);
+        }
+        c.globalAlpha = 1;
+
+        var hero = getActiveHero();
+        var skinId = getActiveSkinId(hero.id);
+        drawCharacterWithGun(
+          c,
+          player.x,
+          player.y,
+          player.aimAngle,
+          hero.id,
+          skinId,
+          player.stridePhase,
+          player.recoil,
+          player.muzzleFlash,
+          player.hitFlash,
+          player.blinkTimer,
+          player.hasSuperMinigun
+        );
+
+        // Всплывающие тексты урона / наград
+        c.font = '800 13px Inter, sans-serif';
+        c.textAlign = 'center';
+        for (var ft = 0; ft < world.floatingTexts.length; ft++) {
+          var fObj = world.floatingTexts[ft];
+          c.globalAlpha = Math.max(0, fObj.life / Math.max(0.01, fObj.maxLife));
+          c.fillStyle = fObj.color;
+          c.fillText(fObj.text, fObj.x, fObj.y);
+        }
+        c.globalAlpha = 1;
+
+        c.restore();
+        drawMinimap();
+      }
+
+      function fireBullet() {
+        var stats = getComputedStats();
+        var rateMult = player.hasSuperMinigun ? 2.5 : 1.0;
+        var dmgMult = player.hasSuperMinigun ? 1.45 : 1.0;
+        player.fireCooldown = Math.max(0.032, stats.fireInterval / rateMult);
+        player.recoil = 1;
+        player.muzzleFlash = 0.055;
+
+        var muzzleDist = player.hasSuperMinigun ? 33 : 28;
+        var bx = player.x + Math.cos(player.aimAngle) * muzzleDist;
+        var by = player.y + Math.sin(player.aimAngle) * muzzleDist;
+        var spread = (Math.random() - 0.5) * (player.hasSuperMinigun ? 0.11 : 0.06);
+        var bAngle = player.aimAngle + spread;
+        var speed = player.hasSuperMinigun ? 780 : 650;
+
+        world.bullets.push({
+          x: bx,
+          y: by,
+          vx: Math.cos(bAngle) * speed,
+          vy: Math.sin(bAngle) * speed,
+          dmg: Math.round(stats.damage * dmgMult),
+          superMinigun: player.hasSuperMinigun,
+          life: 1.35
+        });
+
+        var ejectAngle = player.aimAngle + Math.PI * 0.5 + (Math.random() - 0.5) * 0.4;
+        world.casings.push({
+          x: player.x + Math.cos(player.aimAngle) * 10,
+          y: player.y + Math.sin(player.aimAngle) * 10,
+          vx: Math.cos(ejectAngle) * (70 + Math.random() * 50),
+          vy: Math.sin(ejectAngle) * (70 + Math.random() * 50),
+          life: 0.55
+        });
+      }
+
+      function stepSimulation(dt) {
+        var w = Math.max(320, window.innerWidth || 1280);
+        var h = Math.max(240, window.innerHeight || 720);
+
+        if (appMode === 'crash_cutscene') {
+          cutsceneTimer += dt;
+          if (cutsceneTimer >= cutsceneDuration) {
+            finishCrashCutsceneIntoPlay();
+          }
+          return;
+        }
+
+        if (appMode === 'evac_cutscene') {
+          cutsceneTimer += dt;
+          if (cutsceneTimer >= cutsceneDuration) {
+            finishEvacuationToVictory();
+          }
+          return;
+        }
+
+        if (appMode !== 'playing' && appMode !== 'secret_tunnel_boss') {
+          return;
+        }
+
+        var stats = getComputedStats();
+
+        var stickLerp = Math.min(1, dt * 16);
+        joystickState.smoothX += (joystickState.dx - joystickState.smoothX) * stickLerp;
+        joystickState.smoothY += (joystickState.dy - joystickState.smoothY) * stickLerp;
+
+        var inputX = joystickState.smoothX;
+        var inputY = joystickState.smoothY;
+        if (keysDown['KeyA'] || keysDown['ArrowLeft']) inputX -= 1;
+        if (keysDown['KeyD'] || keysDown['ArrowRight']) inputX += 1;
+        if (keysDown['KeyW'] || keysDown['ArrowUp']) inputY -= 1;
+        if (keysDown['KeyS'] || keysDown['ArrowDown']) inputY += 1;
+
+        var len = Math.hypot(inputX, inputY);
+        if (len > 1) {
+          inputX /= len;
+          inputY /= len;
+        }
+
+        var targetVx = inputX * stats.speed;
+        var targetVy = inputY * stats.speed;
+        var velResponse = len > 0.03 ? Math.min(1, dt * 13) : Math.min(1, dt * 10);
+        player.vx += (targetVx - player.vx) * velResponse;
+        player.vy += (targetVy - player.vy) * velResponse;
+
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        player.x = Math.max(48, Math.min(WORLD_WIDTH - 48, player.x));
+        player.y = Math.max(48, Math.min(WORLD_HEIGHT - 48, player.y));
+
+        for (var o = 0; o < world.obstacles.length; o++) {
+          var obs = world.obstacles[o];
+          var odx = player.x - obs.x;
+          var ody = player.y - obs.y;
+          var odist = Math.hypot(odx, ody);
+          var minSep = obs.r + 18;
+          if (odist > 0.001 && odist < minSep) {
+            player.x = obs.x + (odx / odist) * minSep;
+            player.y = obs.y + (ody / odist) * minSep;
+          }
+        }
+
+        var targetCamX = Math.max(0, Math.min(Math.max(0, WORLD_WIDTH - w), player.x - w * 0.5));
+        var targetCamY = Math.max(0, Math.min(Math.max(0, WORLD_HEIGHT - h), player.y - h * 0.5));
+        var camLerp = Math.min(1, dt * 8.5);
+        camera.x += (targetCamX - camera.x) * camLerp;
+        camera.y += (targetCamY - camera.y) * camLerp;
+
+        var currentSpeed = Math.hypot(player.vx, player.vy);
+        if (currentSpeed > 12) {
+          player.stridePhase += dt * (4 + (currentSpeed / Math.max(1, stats.speed)) * 9.5);
+          if (Math.random() < dt * 9) {
+            world.particles.push({
+              x: player.x - Math.cos(player.aimAngle) * 8,
+              y: player.y + 16,
+              vx: -player.vx * 0.15 + (Math.random() - 0.5) * 20,
+              vy: -player.vy * 0.15 - Math.random() * 16,
+              size: 4,
+              color: 'rgba(226, 232, 240, 0.45)',
+              life: 0.25,
+              maxLife: 0.25
+            });
+          }
+        }
+
+        player.recoil = Math.max(0, player.recoil - dt * 6.5);
+        player.muzzleFlash = Math.max(0, player.muzzleFlash - dt);
+        player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+        player.hitFlash = Math.max(0, player.hitFlash - dt);
+        player.blinkTimer = (player.blinkTimer + dt) % 5.0;
+
+        var nearest = null;
+        var nearestDist = Infinity;
+        for (var i = 0; i < world.enemies.length; i++) {
+          var en = world.enemies[i];
+          var d = Math.hypot(en.x - player.x, en.y - player.y);
+          if (d < nearestDist) {
+            nearestDist = d;
+            nearest = en;
+          }
+        }
+        world.lockedEnemyId = nearest ? nearest.id : null;
+
+        if (aimMode === 'auto' && nearest) {
+          player.aimAngle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+          if (player.fireCooldown <= 0) {
+            fireBullet();
+          }
+        } else {
+          var worldMouseX = mousePos.x + camera.x;
+          var worldMouseY = mousePos.y + camera.y;
+          player.aimAngle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
+          if (isFiringManual && player.fireCooldown <= 0) {
+            fireBullet();
+          }
+        }
+
+        if (appMode === 'playing') {
+          if (world.waveRemainingToSpawn > 0) {
+            world.waveSpawnTimer -= dt;
+            if (world.waveSpawnTimer <= 0 && world.enemies.length < 18) {
+              spawnKeyEnemy(currentLevelNum, world.currentWave, false);
+              world.waveRemainingToSpawn -= 1;
+              world.waveSpawnTimer = Math.max(0.4, 1.05 - world.currentWave * 0.02);
+              updateHudTexts();
+            }
+          } else if (world.enemies.length === 0) {
+            if (world.currentWave < WAVES_PER_LEVEL) {
+              startWave(currentLevelNum, world.currentWave + 1);
+            } else {
+              completeCurrentLevel();
+              return;
+            }
+          }
+        }
+
+        for (var b = world.bullets.length - 1; b >= 0; b--) {
+          var bl = world.bullets[b];
+          bl.x += bl.vx * dt;
+          bl.y += bl.vy * dt;
+          bl.life -= dt;
+
+          var hitEnemy = false;
+          for (var e = world.enemies.length - 1; e >= 0; e--) {
+            var enemy = world.enemies[e];
+            var hitRadius = enemy.isTunnelKing ? 54 : (enemy.isBoss ? 36 : 25);
+            if (Math.hypot(bl.x - enemy.x, bl.y - enemy.y) <= hitRadius) {
+              enemy.hp -= bl.dmg;
+              enemy.hitFlash = 0.08;
+              hitEnemy = true;
+              spawnBurstParticles(bl.x, bl.y, bl.superMinigun ? '#fb923c' : '#fde047', 4, 0.75);
+              if (enemy.hp <= 0) {
+                var wasTunnelKing = Boolean(enemy.isTunnelKing);
+                spawnBurstParticles(enemy.x, enemy.y, enemy.color || '#fbbf24', enemy.isBoss ? 22 : 12, enemy.isBoss ? 1.35 : 1.0);
+                spawnFloatingText(enemy.x, enemy.y - 24, enemy.isBoss ? 'БОСС СБИТ!' : '+5 🔑', '#fde047');
+                world.coinPickups.push({ x: enemy.x, y: enemy.y, val: enemy.isBoss ? 20 : 5 });
+                if (enemy.isBoss) world.bossKills += 1;
+                if (world.superMinigunQuestActive) {
+                  world.superMinigunQuestKills += 1;
+                }
+                world.enemies.splice(e, 1);
+                world.totalKills += 1;
+                checkQuestCompletion();
+                updateHudTexts();
+                if (wasTunnelKing) {
+                  handleSecretTunnelBossDefeated();
+                  return;
+                }
+              }
+              break;
+            }
+          }
+
+          if (hitEnemy || bl.life <= 0 || bl.x < -60 || bl.x > WORLD_WIDTH + 60 || bl.y < -60 || bl.y > WORLD_HEIGHT + 60) {
+            world.bullets.splice(b, 1);
+          }
+        }
+
+        for (var cIdx = world.casings.length - 1; cIdx >= 0; cIdx--) {
+          var cas = world.casings[cIdx];
+          cas.x += cas.vx * dt;
+          cas.y += cas.vy * dt;
+          cas.vx *= 0.92;
+          cas.vy *= 0.92;
+          cas.life -= dt;
+          if (cas.life <= 0) world.casings.splice(cIdx, 1);
+        }
+
+        for (var ptIdx = world.particles.length - 1; ptIdx >= 0; ptIdx--) {
+          var pItem = world.particles[ptIdx];
+          pItem.x += pItem.vx * dt;
+          pItem.y += pItem.vy * dt;
+          pItem.life -= dt;
+          if (pItem.life <= 0) world.particles.splice(ptIdx, 1);
+        }
+
+        for (var ftIdx = world.floatingTexts.length - 1; ftIdx >= 0; ftIdx--) {
+          var fItem = world.floatingTexts[ftIdx];
+          fItem.y -= 28 * dt;
+          fItem.life -= dt;
+          if (fItem.life <= 0) world.floatingTexts.splice(ftIdx, 1);
+        }
+
+        for (var pIdx = world.coinPickups.length - 1; pIdx >= 0; pIdx--) {
+          var cp = world.coinPickups[pIdx];
+          if (Math.hypot(player.x - cp.x, player.y - cp.y) <= 44) {
+            var gainedCoins = Math.round(cp.val * stats.coinMult);
+            saveData.coins += gainedCoins;
+            world.coinsCollectedInLevel += gainedCoins;
+            writeSave();
+            spawnFloatingText(cp.x, cp.y - 16, '+' + gainedCoins + ' 🔑', '#fbbf24');
+            world.coinPickups.splice(pIdx, 1);
+            checkQuestCompletion();
+            updateHudTexts();
+          }
+        }
+
+        for (var kIdx = 0; kIdx < world.enemies.length; kIdx++) {
+          var mob = world.enemies[kIdx];
+          mob.wobble += dt * 7.2;
+          mob.hitFlash = Math.max(0, mob.hitFlash - dt);
+          mob.attackPulse = Math.max(0, mob.attackPulse - dt * 3.5);
+          var dx = player.x - mob.x;
+          var dy = player.y - mob.y;
+          var dist = Math.max(1, Math.hypot(dx, dy));
+          mob.angle = Math.atan2(dy, dx);
+          mob.x += (dx / dist) * mob.speed * dt;
+          mob.y += (dy / dist) * mob.speed * dt;
+
+          var touchDist = mob.isTunnelKing ? 56 : (mob.isBoss ? 38 : 28);
+          if (dist < touchDist) {
+            var dps = mob.isTunnelKing ? 46 : (mob.isBoss ? 34 : 20);
+            player.hp -= dps * stats.incomingDamageMult * dt * 10;
+            player.hitFlash = 0.09;
+            if (mob.attackPulse <= 0.05) {
+              mob.attackPulse = 1;
+            }
+            updateHudTexts();
+            if (player.hp <= 0) {
+              triggerPlayerDefeat();
+              return;
+            }
+          }
+        }
+      }
+
+      var lastFrameTime = 0;
+      var animTimeSec = 0;
+
+      function renderCurrentFrame() {
+        if (!ctx || !canvas) return;
+        var w = Math.max(320, window.innerWidth || 1280);
+        var h = Math.max(240, window.innerHeight || 720);
+        ctx.clearRect(0, 0, w, h);
+
+        if (appMode === 'menu') {
+          drawSpaceBackdrop(ctx, w, h, animTimeSec);
+        } else if (appMode === 'crash_cutscene') {
+          drawCrashCutscene(ctx, w, h);
+        } else if (appMode === 'evac_cutscene') {
+          drawEvacCutscene(ctx, w, h);
+        } else if (appMode === 'playing' || appMode === 'secret_tunnel_boss') {
+          drawPlayingScene(ctx, w, h, animTimeSec);
+        }
+      }
+
+      function renderLoop(now) {
+        try {
+          if (!lastFrameTime) lastFrameTime = now;
+          var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
+          animTimeSec += dt;
+
+          stepSimulation(dt);
+          renderCurrentFrame();
+        } catch (_) {
+          try {
+            renderCurrentFrame();
+          } catch (_) {}
+        }
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      // Рендер 4 вкладок главного меню
+      var activeMenuTab = 'start';
+
+      function renderStartTab(container) {
+        var spec = LEVELS[selectedLevelForStart - 1] || LEVELS[0];
+        var html = '<div class="smooth-panel-enter grid grid-cols-1 lg:grid-cols-12 gap-4">';
+
+        html += '<div class="lg:col-span-5 rounded-2xl bg-slate-900/85 border border-slate-700/80 p-4 flex flex-col justify-between">';
+        html += '  <div>';
+        html += '    <div class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Выбранный уровень • ' + WAVES_PER_LEVEL + ' волн</div>';
+        html += '    <h2 class="text-lg font-black text-white mt-0.5">' + spec.title + '</h2>';
+        html += '    <div class="text-xs text-cyan-300 mt-1">Карта: ' + spec.mapName + ' • Волн: ' + WAVES_PER_LEVEL + ' • Награда: +' + spec.coinReward + ' 🔑</div>';
+        html += '    <div class="mt-3 p-3 rounded-xl bg-slate-950/80 border border-slate-800">';
+        html += '      <div class="text-xs font-bold text-cyan-200">НПЦ: ' + spec.npc.name + ' <span class="text-slate-400 font-normal">(' + spec.npc.role + ')</span></div>';
+        html += '      <p class="text-xs text-amber-200 font-semibold mt-1">' + spec.npc.quest + '</p>';
+        html += '      <p class="text-[11px] text-slate-300 mt-1">' + spec.npc.speech + '</p>';
+        html += '    </div>';
+        html += '  </div>';
+        html += '  <button id="btn-launch-level-now" type="button" onclick="window.GameApp && window.GameApp.launchLevel(' + selectedLevelForStart + ')" class="arcade-btn mt-4 w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-slate-950 font-black text-sm shadow-lg">';
+        html += '    🚀 ЗАПУСТИТЬ УРОВЕНЬ ' + selectedLevelForStart + ' (25 ВОЛН)';
+        html += '  </button>';
+        html += '</div>';
+
+        html += '<div class="lg:col-span-7 rounded-2xl bg-slate-900/85 border border-slate-700/80 p-4">';
+        html += '  <div class="flex items-center justify-between gap-2 mb-3">';
+        html += '    <h3 class="text-sm font-black text-white">ВЫБОР УРОВНЯ (25 ВОЛН НА КАЖДОМ)</h3>';
+        html += '    <span class="text-[11px] text-slate-400">Уровни 1–20 и Секрет 21</span>';
+        html += '  </div>';
+        html += '  <div id="menu-level-grid" class="grid grid-cols-3 sm:grid-cols-5 gap-2"></div>';
+        html += '</div>';
+
+        html += '</div>';
+        container.innerHTML = html;
+
+        renderLevelGridMarkup(document.getElementById('menu-level-grid'), false);
+      }
+
+      function renderSkinsTab(container) {
+        var html = '<div class="smooth-panel-enter grid grid-cols-1 md:grid-cols-2 gap-4">';
+
+        for (var i = 0; i < HEROES.length; i++) {
+          var h = HEROES[i];
+          var isHeroUnlocked = Boolean(saveData.unlockedHeroes[h.id]);
+          var isSelectedHero = saveData.selectedHeroId === h.id;
+          var activeSkinId = getActiveSkinId(h.id);
+
+          html += '<div class="rounded-2xl bg-slate-900/85 border ' + (isSelectedHero ? 'border-amber-400' : 'border-slate-700/80') + ' p-4">';
+          html += '  <div class="flex items-start gap-3">';
+          html += '    <img data-portrait-hero="' + h.id + '" data-portrait-skin="' + activeSkinId + '" alt="' + h.name + '" class="pixel-img w-14 h-14 rounded-2xl bg-slate-950 border border-slate-700 shrink-0" />';
+          html += '    <div class="flex-1">';
+          html += '      <div class="flex items-center justify-between gap-2">';
+          html += '        <div class="text-sm font-black text-white">' + h.name + '</div>';
+          if (isHeroUnlocked) {
+            html += '        <button type="button" data-select-hero="' + h.id + '" class="arcade-btn px-2.5 py-1 rounded-xl text-[11px] font-black ' +
+              (isSelectedHero ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-amber-300 border border-amber-400/40') + '">';
+            html += isSelectedHero ? 'ВЫБРАН' : 'ВЫБРАТЬ';
+            html += '        </button>';
+          } else {
+            html += '        <span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 text-[10px] font-bold">ЗАКРЫТ</span>';
+          }
+          html += '      </div>';
+          html += '      <div class="text-xs text-cyan-300 mt-0.5">' + h.role + '</div>';
+          html += '      <div class="text-[11px] text-slate-400 mt-1">' + h.unlockHint + '</div>';
+          html += '    </div>';
+          html += '  </div>';
+
+          html += '  <div class="mt-3 pt-3 border-t border-slate-800 flex flex-wrap gap-2">';
+          for (var s = 0; s < h.skins.length; s++) {
+            var sk = h.skins[s];
+            var skUnlocked = Boolean(saveData.unlockedSkins[sk.id]);
+            var skActive = activeSkinId === sk.id;
+            html += '<button type="button" data-select-skin="' + h.id + '::' + sk.id + '" class="arcade-btn px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-2 ' +
+              (skActive
+                ? 'bg-cyan-400/20 border-cyan-400 text-cyan-200'
+                : skUnlocked
+                  ? 'bg-slate-950/80 border-slate-700 text-slate-200 hover:border-cyan-400/50'
+                  : 'bg-slate-950/40 border-slate-800 text-slate-500') + '">';
+            html += '  <img data-portrait-hero="' + h.id + '" data-portrait-skin="' + sk.id + '" alt="' + sk.name + '" class="pixel-img w-6 h-6 rounded bg-slate-900" />';
+            html += '  <span>' + sk.name + (skUnlocked ? (skActive ? ' ✓' : '') : ' 🔒') + '</span>';
+            html += '</button>';
+          }
+          html += '  </div>';
+          html += '</div>';
+        }
+
+        html += '</div>';
+        container.innerHTML = html;
+
+        var imgs = container.querySelectorAll('img[data-portrait-hero]');
+        for (var k = 0; k < imgs.length; k++) {
+          var im = imgs[k];
+          var url = makePortraitDataUrl(im.getAttribute('data-portrait-hero'), im.getAttribute('data-portrait-skin'));
+          if (url) im.src = url;
+        }
+      }
+
+      function renderBuffsTab(container) {
+        var html = '<div class="smooth-panel-enter grid grid-cols-1 sm:grid-cols-2 gap-4">';
+
+        for (var i = 0; i < BUFF_DEFS.length; i++) {
+          var b = BUFF_DEFS[i];
+          var lv = saveData.buffLevels[b.id] || 0;
+          var cost = b.baseCost * (lv + 1);
+          var isMax = lv >= b.maxLv;
+          var iconUrl = makeBuffIconDataUrl(b.icon);
+
+          html += '<div class="rounded-2xl bg-slate-900/85 border border-slate-700/80 p-4 flex items-center justify-between gap-3">';
+          html += '  <div class="flex items-center gap-3">';
+          html += '    <img src="' + iconUrl + '" alt="' + b.name + '" class="pixel-img w-12 h-12 rounded-xl bg-slate-950 border border-emerald-400/40 shrink-0" />';
+          html += '    <div>';
+          html += '      <div class="text-sm font-black text-white">' + b.name + ' <span class="text-emerald-300">Ур. ' + lv + '/' + b.maxLv + '</span></div>';
+          html += '      <div class="text-xs text-slate-300 mt-0.5">' + b.desc + '</div>';
+          html += '    </div>';
+          html += '  </div>';
+
+          if (isMax) {
+            html += '  <span class="px-3 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 text-xs font-black shrink-0">МАКС</span>';
+          } else {
+            html += '  <button type="button" data-buy-buff="' + b.id + '" class="arcade-btn px-3.5 py-2 rounded-xl bg-emerald-400 text-slate-950 font-black text-xs shrink-0">';
+            html += '    +' + cost + ' 🔑';
+            html += '  </button>';
+          }
+          html += '</div>';
+        }
+
+        html += '</div>';
+        container.innerHTML = html;
+      }
+
+      function renderSecretsTab(container) {
+        var fischerUrl = makePortraitDataUrl('ishowspeed', 'fischer_1972');
+        var mussoliniUrl = makePortraitDataUrl('caseoh', 'mussolini');
+        var bobby100Url = makePortraitDataUrl('bobby_fischer_100', 'grandmaster_100');
+
+        var html = '<div class="smooth-panel-enter grid grid-cols-1 md:grid-cols-3 gap-4">';
+
+        html += '<div class="rounded-2xl bg-slate-900/85 border border-amber-400/40 p-4">';
+        html += '  <div class="flex items-center gap-3">';
+        html += '    <img src="' + fischerUrl + '" alt="Бобби Фишер 1972" class="pixel-img w-12 h-12 rounded-xl bg-slate-950 border border-amber-400/40" />';
+        html += '    <div>';
+        html += '      <div class="text-sm font-black text-amber-300">Бобби Фишер (1972)</div>';
+        html += '      <div class="text-[11px] font-bold ' + (saveData.unlockedSkins.fischer_1972 ? 'text-emerald-400' : 'text-slate-400') + '">';
+        html += saveData.unlockedSkins.fischer_1972 ? '✓ Открыт' : '🔒 Секрет на Уровне 1';
+        html += '      </div>';
+        html += '    </div>';
+        html += '  </div>';
+        html += '  <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">На 1-м уровне подойдите к объекту «СЕКРЕТ 1972» на карте и нажмите [E] (или кнопку НПЦ), чтобы открыть скин 1972 года.</p>';
+        html += '</div>';
+
+        html += '<div class="rounded-2xl bg-slate-900/85 border border-fuchsia-400/40 p-4">';
+        html += '  <div class="flex items-center gap-3">';
+        html += '    <img src="' + bobby100Url + '" alt="Бобби Фишер +100%" class="pixel-img w-12 h-12 rounded-xl bg-slate-950 border border-fuchsia-400/40" />';
+        html += '    <div>';
+        html += '      <div class="text-sm font-black text-fuchsia-300">Бобби Фишер (+100%)</div>';
+        html += '      <div class="text-[11px] font-bold ' + (saveData.unlockedHeroes.bobby_fischer_100 ? 'text-emerald-400' : 'text-slate-400') + '">';
+        html += saveData.unlockedHeroes.bobby_fischer_100 ? '✓ Выпал с босса' : '🔒 Секретный Тоннель (после 25 волны)';
+        html += '      </div>';
+        html += '    </div>';
+        html += '  </div>';
+        html += '  <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">После 25 волны выберите «СЕКРЕТНЫЙ ТОННЕЛЬ» и победите босса «КОРОЛЬ-КЛЮЧ ДРЕВНИЙ», чтобы получить +100% ко всем статам.</p>';
+        html += '</div>';
+
+        html += '<div class="rounded-2xl bg-slate-900/85 border border-rose-400/40 p-4">';
+        html += '  <div class="flex items-center gap-3">';
+        html += '    <img src="' + mussoliniUrl + '" alt="Бенито Муссолини" class="pixel-img w-12 h-12 rounded-xl bg-slate-950 border border-rose-400/40" />';
+        html += '    <div>';
+        html += '      <div class="text-sm font-black text-rose-300">Бенито Муссолини и Ур. 21</div>';
+        html += '      <div class="text-[11px] font-bold ' + (saveData.unlockedSkins.mussolini ? 'text-emerald-400' : 'text-slate-400') + '">';
+        html += saveData.unlockedSkins.mussolini ? '✓ Скин открыт' : '🔒 Пройдите 25 волн уровня';
+        html += '      </div>';
+        html += '    </div>';
+        html += '  </div>';
+        html += '  <p class="text-xs text-slate-300 mt-2.5 leading-relaxed">Завершите 25 волн для открытия скина и откройте Уровень 21 с полётом ракеты домой, океаном и интервью.</p>';
+        html += '</div>';
+
+        html += '</div>';
+        container.innerHTML = html;
+      }
+
+      function renderActiveMenuTab() {
+        var panel = document.getElementById('menu-tab-panel');
+        if (!panel) return;
+
+        var tabs = ['start', 'skins', 'buffs', 'secrets'];
+        for (var i = 0; i < tabs.length; i++) {
+          var t = tabs[i];
+          var btn = document.getElementById('tab-btn-' + t);
+          if (!btn) continue;
+          if (t === activeMenuTab) {
+            btn.classList.add('ring-2', 'ring-amber-400');
+          } else {
+            btn.classList.remove('ring-2', 'ring-amber-400');
+          }
+        }
+
+        if (activeMenuTab === 'start') renderStartTab(panel);
+        else if (activeMenuTab === 'skins') renderSkinsTab(panel);
+        else if (activeMenuTab === 'buffs') renderBuffsTab(panel);
+        else if (activeMenuTab === 'secrets') renderSecretsTab(panel);
+      }
+
+      function switchMenuTab(tabName) {
+        if (!tabName) return;
+        activeMenuTab = tabName;
+        syncMenuHeader();
+        renderActiveMenuTab();
+      }
+
+      window.GameApp = {
+        instantPlay: function () {
+          try {
+            setupLevelCombat(selectedLevelForStart || 1);
+            appMode = 'playing';
+            setOverlayVisibility('main-menu-overlay', false);
+            setOverlayVisibility('level-select-modal', false);
+            setOverlayVisibility('wave25-choice-overlay', false);
+            setOverlayVisibility('hud-layer', true);
+            setOverlayVisibility('touch-controls', true);
+            showToast('▶ Быстрый тест запущен! Уровень ' + currentLevelNum + ' • Волна 1/25');
+          } catch (_) {}
+        },
+        openPlaySelector: function () {
+          try {
+            switchMenuTab('start');
+          } catch (_) {}
+        },
+        switchTab: function (tabName) {
+          try {
+            switchMenuTab(tabName);
+          } catch (_) {}
+        },
+        pickLevel: function (lvlNum) {
+          try {
+            var n = parseInt(lvlNum, 10);
+            if (!isNaN(n)) {
+              selectedLevelForStart = Math.max(1, Math.min(21, n));
+              renderActiveMenuTab();
+            }
+          } catch (_) {}
+        },
+        launchLevel: function (lvlNum) {
+          try {
+            var n = parseInt(lvlNum, 10);
+            if (!isNaN(n)) {
+              selectedLevelForStart = Math.max(1, Math.min(21, n));
+            }
+            beginCrashCutscene(selectedLevelForStart);
+          } catch (_) {}
+        },
+        openLevelSelectorModal: function () {
+          try {
+            openLevelSelectorModal();
+          } catch (_) {}
+        }
+      };
+
+      function handleLevelPickDelegation(btn) {
+        var pickLvl = btn.getAttribute('data-pick-level');
+        if (!pickLvl) return false;
+        var n = parseInt(pickLvl, 10) || 1;
+        selectedLevelForStart = Math.max(1, Math.min(21, n));
+        var shouldCloseModal = btn.getAttribute('data-close-modal') === '1';
+        if (shouldCloseModal) {
+          setOverlayVisibility('level-select-modal', false);
+          beginCrashCutscene(selectedLevelForStart);
+          return true;
+        }
+        renderActiveMenuTab();
+        return true;
+      }
+
+      function toggleAimMode() {
+        aimMode = (aimMode === 'auto') ? 'manual' : 'auto';
+        updateHudTexts();
+        showToast(aimMode === 'auto' ? '🎯 Включена авто-наводка и авто-огонь' : '🖱️ Включено ручное наведение + кнопка ОГОНЬ');
+      }
+
+      function bindAllEvents() {
+        window.addEventListener('resize', function () {
+          resizeCanvas();
+          renderCurrentFrame();
+        });
+
+        var testW10Btn = document.getElementById('btn-test-wave10');
+        if (testW10Btn) {
+          testW10Btn.addEventListener('click', jumpToWave10ForTest);
+        }
+
+        var testTunnelBtn = document.getElementById('btn-test-tunnel');
+        if (testTunnelBtn) {
+          testTunnelBtn.addEventListener('click', jumpToSecretTunnelForTest);
+        }
+
+        var modalGrid = document.getElementById('modal-level-grid');
+        if (modalGrid) {
+          modalGrid.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (btn) handleLevelPickDelegation(btn);
+          });
+        }
+
+        var closeLvlModal = document.getElementById('btn-close-level-modal');
+        if (closeLvlModal) {
+          closeLvlModal.addEventListener('click', function () {
+            setOverlayVisibility('level-select-modal', false);
+          });
+        }
+
+        var menuPanel = document.getElementById('menu-tab-panel');
+        if (menuPanel) {
+          menuPanel.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('button') : null;
+            if (!btn) return;
+
+            if (btn.id === 'btn-launch-level-now') {
+              beginCrashCutscene(selectedLevelForStart);
+              return;
+            }
+
+            if (handleLevelPickDelegation(btn)) return;
+
+            var selHero = btn.getAttribute('data-select-hero');
+            if (selHero && saveData.unlockedHeroes[selHero]) {
+              saveData.selectedHeroId = selHero;
+              writeSave();
+              syncMenuHeader();
+              renderActiveMenuTab();
+              showToast('Выбран персонаж: ' + getHeroById(selHero).name);
+              return;
+            }
+
+            var selSkin = btn.getAttribute('data-select-skin');
+            if (selSkin && selSkin.indexOf('::') !== -1) {
+              var parts = selSkin.split('::');
+              var hId = parts[0];
+              var sId = parts[1];
+              if (saveData.unlockedSkins[sId]) {
+                saveData.selectedHeroId = hId;
+                saveData.selectedSkinByHero[hId] = sId;
+                writeSave();
+                syncMenuHeader();
+                renderActiveMenuTab();
+                showToast('Скин экипирован');
+              } else {
+                showToast('Скин ещё закрыт — проверьте вкладку «СЕКРЕТНЫЕ КВЕСТЫ»');
+              }
+              return;
+            }
+
+            var buyBuff = btn.getAttribute('data-buy-buff');
+            if (buyBuff) {
+              for (var i = 0; i < BUFF_DEFS.length; i++) {
+                var def = BUFF_DEFS[i];
+                if (def.id === buyBuff) {
+                  var curLv = saveData.buffLevels[def.id] || 0;
+                  var cost = def.baseCost * (curLv + 1);
+                  if (curLv >= def.maxLv) {
+                    showToast('Максимальный уровень баффа');
+                  } else if (saveData.coins < cost) {
+                    showToast('Недостаточно Монет Ключей (нужно ' + cost + ' 🔑)');
+                  } else {
+                    saveData.coins -= cost;
+                    saveData.buffLevels[def.id] = curLv + 1;
+                    writeSave();
+                    syncMenuHeader();
+                    renderActiveMenuTab();
+                    showToast('Бафф «' + def.name + '» прокачан до Ур. ' + (curLv + 1));
+                  }
+                  break;
+                }
+              }
+            }
+          });
+        }
+
+        var aimBtn = document.getElementById('btn-toggle-aim-mode');
+        if (aimBtn) {
+          aimBtn.addEventListener('click', toggleAimMode);
+        }
+
+        var hudMenuBtn = document.getElementById('btn-hud-menu');
+        if (hudMenuBtn) {
+          hudMenuBtn.addEventListener('click', enterMainMenu);
+        }
+
+        var skipCutBtn = document.getElementById('btn-skip-cutscene');
+        if (skipCutBtn) {
+          skipCutBtn.addEventListener('click', function () {
+            if (appMode === 'crash_cutscene') {
+              finishCrashCutsceneIntoPlay();
+            } else if (appMode === 'evac_cutscene') {
+              finishEvacuationToVictory();
+            }
+          });
+        }
+
+        var interBtn = document.getElementById('btn-interact-e');
+        if (interBtn) {
+          interBtn.addEventListener('click', tryInteractNearby);
+        }
+
+        var fireBtn = document.getElementById('btn-fire-action');
+        if (fireBtn) {
+          fireBtn.addEventListener('pointerdown', function (e) {
+            e.preventDefault();
+            isFiringManual = true;
+            if ((appMode === 'playing' || appMode === 'secret_tunnel_boss') && player.fireCooldown <= 0) {
+              fireBullet();
+            }
+          });
+          window.addEventListener('pointerup', function () {
+            isFiringManual = false;
+          });
+          window.addEventListener('pointercancel', function () {
+            isFiringManual = false;
+          });
+        }
+
+        var joyZone = document.getElementById('joystick-zone');
+        var joyKnob = document.getElementById('joystick-knob');
+        if (joyZone && joyKnob) {
+          var updateJoy = function (clientX, clientY) {
+            var rect = joyZone.getBoundingClientRect();
+            var cx = rect.left + rect.width * 0.5;
+            var cy = rect.top + rect.height * 0.5;
+            var maxR = rect.width * 0.36;
+            var dx = clientX - cx;
+            var dy = clientY - cy;
+            var dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+              dx = (dx / dist) * maxR;
+              dy = (dy / dist) * maxR;
+            }
+            var normX = dx / maxR;
+            var normY = dy / maxR;
+            var mag = Math.hypot(normX, normY);
+            if (mag < 0.08) {
+              joystickState.dx = 0;
+              joystickState.dy = 0;
+              joyKnob.style.transform = 'translate(0px, 0px)';
+              return;
+            }
+            var curvedMag = Math.pow(Math.min(1, mag), 1.15);
+            joystickState.dx = (normX / mag) * curvedMag;
+            joystickState.dy = (normY / mag) * curvedMag;
+            var visualX = joystickState.dx * maxR;
+            var visualY = joystickState.dy * maxR;
+            joyKnob.style.transform = 'translate(' + visualX.toFixed(1) + 'px, ' + visualY.toFixed(1) + 'px)';
+          };
+
+          joyZone.addEventListener('pointerdown', function (e) {
+            e.preventDefault();
+            joystickState.active = true;
+            updateJoy(e.clientX, e.clientY);
+          });
+          window.addEventListener('pointermove', function (e) {
+            if (!joystickState.active) return;
+            updateJoy(e.clientX, e.clientY);
+          });
+          window.addEventListener('pointerup', function () {
+            if (!joystickState.active) return;
+            joystickState.active = false;
+            joystickState.dx = 0;
+            joystickState.dy = 0;
+            joyKnob.style.transform = 'translate(0px, 0px)';
+          });
+        }
+
+        var closeNpc = document.getElementById('btn-close-npc');
+        if (closeNpc) {
+          closeNpc.addEventListener('click', function () {
+            setOverlayVisibility('npc-modal', false);
+          });
+        }
+
+        var retryBtn = document.getElementById('btn-retry-level');
+        if (retryBtn) {
+          retryBtn.addEventListener('click', function () {
+            beginCrashCutscene(currentLevelNum);
+          });
+        }
+
+        var endMenuBtn = document.getElementById('btn-end-to-menu');
+        if (endMenuBtn) {
+          endMenuBtn.addEventListener('click', enterMainMenu);
+        }
+
+        var vicMenuBtn = document.getElementById('btn-victory-to-menu');
+        if (vicMenuBtn) {
+          vicMenuBtn.addEventListener('click', enterMainMenu);
+        }
+
+        var w25NextBtn = document.getElementById('btn-wave25-next');
+        if (w25NextBtn) {
+          w25NextBtn.addEventListener('click', function () {
+            setOverlayVisibility('wave25-choice-overlay', false);
+            finishLevelAfterWave25();
+          });
+        }
+
+        var w25TunnelBtn = document.getElementById('btn-wave25-secret-tunnel');
+        if (w25TunnelBtn) {
+          w25TunnelBtn.addEventListener('click', enterSecretTunnelBossMode);
+        }
+
+        window.addEventListener('keydown', function (e) {
+          keysDown[e.code] = true;
+          if ((e.code === 'KeyQ' || e.code === 'KeyF') && (appMode === 'playing' || appMode === 'secret_tunnel_boss')) {
+            toggleAimMode();
+          } else if (e.code === 'KeyE' && (appMode === 'playing' || appMode === 'secret_tunnel_boss')) {
+            tryInteractNearby();
+          } else if (e.code === 'Space' && (appMode === 'playing' || appMode === 'secret_tunnel_boss')) {
+            isFiringManual = true;
+          } else if (e.code === 'Escape') {
+            setOverlayVisibility('npc-modal', false);
+            setOverlayVisibility('level-select-modal', false);
+          }
+        });
+
+        window.addEventListener('keyup', function (e) {
+          keysDown[e.code] = false;
+          if (e.code === 'Space') {
+            isFiringManual = false;
+          }
+        });
+
+        window.addEventListener('mousemove', function (e) {
+          mousePos.x = e.clientX;
+          mousePos.y = e.clientY;
+        });
+      }
+
+      function initApp() {
+        try {
+          loadSave();
+          resizeCanvas();
+          bindAllEvents();
+          enterMainMenu();
+          renderCurrentFrame();
+          requestAnimationFrame(renderLoop);
+        } catch (_) {
+          enterMainMenu();
+          renderCurrentFrame();
+          showToast('Запуск в безопасном режиме');
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initApp);
+      } else {
+        initApp();
+      }
+    })();
+  </script>
+</body>
+</html>
